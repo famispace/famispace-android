@@ -5,11 +5,11 @@
 }
 
 android {
-    namespace = "com.famitube.app"
+    namespace = "com.famispace.app"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.famitube.app"
+        applicationId = "com.famispace.app"
         minSdk = 24
         targetSdk = 34
         versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 1
@@ -45,7 +45,7 @@ android {
         variant.outputs
             .map { it as com.android.build.gradle.internal.api.BaseVariantOutputImpl }
             .forEach { output ->
-                output.outputFileName = "FamiTube-v${variant.versionName}-${variant.buildType.name}.apk"
+                output.outputFileName = "FamiSpace-v${variant.versionName}-${variant.buildType.name}.apk"
             }
     }
     packaging {
@@ -99,4 +99,7 @@ dependencies {
 
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    // Chrome Custom Tabs for seamless OAuth flow
+    implementation("androidx.browser:browser:1.8.0")
 }

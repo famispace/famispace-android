@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "FamiTube"
+rootProject.name = "FamiSpace"
 include(":app")

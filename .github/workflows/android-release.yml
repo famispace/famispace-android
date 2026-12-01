@@ -34,7 +34,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FamiTube-apk
+          name: FamiSpace-apk
           path: app/build/outputs/apk/debug/*.apk
 
       - name: Remove old APK assets from latest release
@@ -52,7 +52,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: FamiTube Android (Latest)
+          name: FamiSpace Android (Latest)
           make_latest: true
           overwrite_files: true
           files: app/build/outputs/apk/debug/*.apk

@@ -1,0 +1,2832 @@
+package com.famispace.app.ui.screens.parental
+
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import coil.compose.AsyncImage
+import com.famispace.app.data.model.GlobalParentalControlsDto
+import com.famispace.app.data.model.KidActivityHistoryData
+import com.famispace.app.data.model.PairCodeDto
+import com.famispace.app.data.model.ParentChildDto
+import com.famispace.app.data.model.ParentVideoRequestDto
+import com.famispace.app.data.model.WeeklyInsightsDataDto
+import com.famispace.app.data.model.displaySubtitle
+import com.famispace.app.data.repository.FamiSpaceRepository
+import com.famispace.app.ui.components.ShareYouTubeApproveSheet
+import com.famispace.app.ui.components.YouTubeIFramePlayer
+import com.famispace.app.ui.theme.BlueSecondary
+import com.famispace.app.ui.theme.GreenSuccess
+import com.famispace.app.ui.theme.PinkLight
+import com.famispace.app.ui.theme.PinkPrimary
+import com.famispace.app.ui.theme.YellowWarning
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ParentDashboardScreen(
+    repository: FamiSpaceRepository,
+    activeSection: Int = 0, // 0 = Approvals, 1 = My Kids, 2 = Controls
+    onOpenProfilePicker: () -> Unit = {},
+    onWatchAsChild: () -> Unit = {},
+    onOpenAddChildImmediately: Boolean = false,
+    onPendingCountChanged: (Int) -> Unit = {},
+    onLogout: () -> Unit,
+    unreadNotifications: Int = 0,
+    onOpenNotifications: () -> Unit = {}
+) {
+    val prefs = repository.getPreferences()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var isLoading by remember { mutableStateOf(true) }
+    var children by remember { mutableStateOf<List<ParentChildDto>>(emptyList()) }
+    var videoRequests by remember { mutableStateOf<List<ParentVideoRequestDto>>(emptyList()) }
+    var globalControls by remember { mutableStateOf(GlobalParentalControlsDto()) }
+    var weeklyInsights by remember { mutableStateOf<WeeklyInsightsDataDto?>(null) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    var isAddingChild by remember { mutableStateOf(onOpenAddChildImmediately) }
+    var childToEdit by remember { mutableStateOf<ParentChildDto?>(null) }
+    var childForActivityHistory by remember { mutableStateOf<ParentChildDto?>(null) }
+    var childToDelete by remember { mutableStateOf<ParentChildDto?>(null) }
+    var busyRequestId by remember { mutableStateOf<String?>(null) }
+    var videoRequestToPreview by remember { mutableStateOf<ParentVideoRequestDto?>(null) }
+    var pairCodeDialog by remember { mutableStateOf<PairCodeDto?>(null) }
+    var isGeneratingPairCodeForId by remember { mutableStateOf<String?>(null) }
+    var isSwitchingChildId by remember { mutableStateOf<String?>(null) }
+    var showShareYouTubeSheet by remember { mutableStateOf(false) }
+
+    fun loadDashboard() {
+        scope.launch {
+            isLoading = true
+            errorMessage = null
+            val childrenDef = async { repository.getParentChildren() }
+            val requestsDef = async { repository.getParentVideoRequests() }
+            val globalDef = async { repository.getParentGlobalControls() }
+            val insightsDef = async { repository.getParentWeeklyInsights() }
+            val cRes = childrenDef.await()
+            val rRes = requestsDef.await()
+            val gRes = globalDef.await()
+            val iRes = insightsDef.await()
+            cRes.onSuccess { children = it }
+                .onFailure { errorMessage = it.message }
+            rRes.onSuccess { videoRequests = it }
+                .onFailure { if (errorMessage == null) errorMessage = it.message }
+            gRes.onSuccess { globalControls = it }
+            iRes.onSuccess { weeklyInsights = it }
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        loadDashboard()
+    }
+
+    val pendingCount = videoRequests.count { it.status == "PENDING" }
+    LaunchedEffect(pendingCount) {
+        onPendingCountChanged(pendingCount)
+    }
+
+    if (isAddingChild) {
+        AddChildAccountView(
+            onBack = { isAddingChild = false },
+            onSubmit = { name, ageRating, birthday, religion, onDone ->
+                scope.launch {
+                    val res = repository.registerParentChild(
+                        email = null,
+                        name = name,
+                        password = null,
+                        ageRating = ageRating,
+                        birthday = birthday,
+                        religion = religion
+                    )
+                    res.onSuccess { newChild ->
+                        children = listOf(newChild) + children
+                        prefs.saveCachedChildren(children)
+                        isAddingChild = false
+                        Toast.makeText(context, "Child profile created!", Toast.LENGTH_SHORT).show()
+                        onDone(null)
+                    }.onFailure { err ->
+                        onDone(err.message ?: "Failed to create child profile")
+                    }
+                }
+            }
+        )
+        return
+    }
+
+    if (childForActivityHistory != null) {
+        ChildActivityHistoryView(
+            child = childForActivityHistory!!,
+            repository = repository,
+            onPreviewVideo = { videoRequestToPreview = it },
+            onBack = { childForActivityHistory = null }
+        )
+        if (videoRequestToPreview != null) {
+            val req = videoRequestToPreview!!
+            ParentVideoPreviewDialog(
+                request = req,
+                isPending = req.status == "PENDING",
+                isBusy = busyRequestId == req.id,
+                onDismiss = { videoRequestToPreview = null },
+                onDecide = { id, dec ->
+                    busyRequestId = id
+                    scope.launch {
+                        val res = repository.decideParentVideoRequest(id, dec)
+                        busyRequestId = null
+                        res.onSuccess { updated ->
+                            videoRequests = videoRequests.map { if (it.id == id) updated else it }
+                            videoRequestToPreview = null
+                        }
+                    }
+                }
+            )
+        }
+        return
+    }
+
+    if (childToEdit != null) {
+        val target = childToEdit!!
+        EditChildControlsView(
+            child = target,
+            globalControls = globalControls,
+            onBack = { childToEdit = null },
+            onWakeToddlerTv = { onDone ->
+                scope.launch {
+                    val res = repository.wakeChildToddlerTv(target.id)
+                    res.onSuccess {
+                        Toast.makeText(context, "Toddler TV woken up for ${target.name}!", Toast.LENGTH_SHORT).show()
+                        onDone(null)
+                    }.onFailure { err ->
+                        onDone(err.message ?: "Failed to wake Toddler TV")
+                    }
+                }
+            },
+            onSave = { overrides, onDone ->
+                scope.launch {
+                    val res = repository.updateParentChildOverrides(target.id, overrides)
+                    res.onSuccess { updated ->
+                        children = children.map { if (it.id == target.id) updated else it }
+                        childToEdit = null
+                        Toast.makeText(context, "Updated controls for ${target.name}", Toast.LENGTH_SHORT).show()
+                        onDone(null)
+                    }.onFailure { err ->
+                        onDone(err.message ?: "Failed to update overrides")
+                    }
+                }
+            }
+        )
+        return
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(PinkPrimary)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "PARENT MODE",
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = prefs.loggedInName.ifBlank { "Parent" },
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = prefs.loggedInEmail,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onOpenProfilePicker) {
+                        Icon(
+                            imageVector = Icons.Default.People,
+                            contentDescription = "Who's Watching?",
+                            tint = PinkPrimary
+                        )
+                    }
+                    IconButton(onClick = onOpenNotifications) {
+                        BadgedBox(
+                            badge = {
+                                if (unreadNotifications > 0) {
+                                    Badge {
+                                        Text(if (unreadNotifications > 9) "9+" else unreadNotifications.toString())
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Default.Notifications, contentDescription = "Notifications")
+                        }
+                    }
+                    IconButton(onClick = { loadDashboard() }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+                    }
+                    IconButton(onClick = onLogout) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                            contentDescription = "Sign Out",
+                            tint = PinkPrimary
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            )
+        },
+        floatingActionButton = {
+            if (activeSection == 1) {
+                FloatingActionButton(
+                    onClick = { isAddingChild = true },
+                    containerColor = PinkPrimary,
+                    contentColor = Color.White
+                ) {
+                    Icon(Icons.Default.PersonAdd, contentDescription = "Add Child Profile")
+                }
+            }
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(paddingValues)
+        ) {
+            if (errorMessage != null) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = PinkPrimary.copy(alpha = 0.12f))
+                ) {
+                    Text(
+                        text = errorMessage!!,
+                        color = PinkLight,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            if (isLoading) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = PinkPrimary)
+                }
+            } else {
+                when (activeSection) {
+                    0 -> VideoRequestsTab(
+                        requests = videoRequests,
+                        busyRequestId = busyRequestId,
+                        onOpenShareApprove = { showShareYouTubeSheet = true },
+                        onPreviewVideo = { videoRequestToPreview = it },
+                        onDecide = { requestId, decision ->
+                            busyRequestId = requestId
+                            scope.launch {
+                                val res = repository.decideParentVideoRequest(requestId, decision)
+                                busyRequestId = null
+                                res.onSuccess { updated ->
+                                    videoRequests = videoRequests.map {
+                                        if (it.id == requestId) updated else it
+                                    }
+                                    Toast.makeText(
+                                        context,
+                                        if (decision == "APPROVED") "Video approved" else "Request declined",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }.onFailure { err ->
+                                    Toast.makeText(
+                                        context,
+                                        err.message ?: "Failed to update request",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        }
+                    )
+
+                    1 -> MyKidsTab(
+                        children = children,
+                        weeklyInsights = weeklyInsights,
+                        isGeneratingPairCodeForId = isGeneratingPairCodeForId,
+                        isSwitchingChildId = isSwitchingChildId,
+                        onAddChild = { isAddingChild = true },
+                        onWatchAsChild = { child ->
+                            isSwitchingChildId = child.id
+                            scope.launch {
+                                val res = repository.switchToChildProfile(child.id)
+                                isSwitchingChildId = null
+                                res.onSuccess { onWatchAsChild() }
+                                    .onFailure { err ->
+                                        Toast.makeText(context, err.message ?: "Unable to switch profile", Toast.LENGTH_SHORT).show()
+                                    }
+                            }
+                        },
+                        onPairDevice = { child ->
+                            isGeneratingPairCodeForId = child.id
+                            scope.launch {
+                                val res = repository.generateChildPairCode(child.id)
+                                isGeneratingPairCodeForId = null
+                                res.onSuccess { dto -> pairCodeDialog = dto }
+                                    .onFailure { err ->
+                                        Toast.makeText(context, err.message ?: "Unable to generate pairing code", Toast.LENGTH_SHORT).show()
+                                    }
+                            }
+                        },
+                        onViewHistory = { childForActivityHistory = it },
+                        onEditOverrides = { childToEdit = it },
+                        onDeleteChild = { childToDelete = it }
+                    )
+
+                    else -> ControlsTab(
+                        repository = repository,
+                        globalControls = globalControls,
+                        onSaveGlobal = { updated, onDone ->
+                            scope.launch {
+                                val res = repository.updateParentGlobalControls(updated)
+                                res.onSuccess { saved ->
+                                    globalControls = saved
+                                    loadDashboard()
+                                    Toast.makeText(context, "Global controls saved for all kids", Toast.LENGTH_SHORT).show()
+                                    onDone()
+                                }.onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Failed to save global controls", Toast.LENGTH_SHORT).show()
+                                    onDone()
+                                }
+                            }
+                        },
+                        onOpenProfilePicker = onOpenProfilePicker,
+                        onLogout = onLogout
+                    )
+                }
+            }
+        }
+    }
+
+    if (pairCodeDialog != null) {
+        val info = pairCodeDialog!!
+        val formattedCode = if (info.code.length == 6) {
+            "${info.code.take(3)} ${info.code.drop(3)}"
+        } else {
+            info.code
+        }
+        AlertDialog(
+            onDismissRequest = { pairCodeDialog = null },
+            title = { Text("Pair ${info.childName}'s Device", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "On the child's Android phone or tablet, tap \"Pair Kid Device\" on the login screen and enter:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Surface(
+                        color = PinkPrimary.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = formattedCode,
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 4.sp,
+                            color = PinkPrimary,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 16.dp)
+                        )
+                    }
+                    Text(
+                        text = "Single-use code • Expires in 10 minutes",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { pairCodeDialog = null },
+                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                ) {
+                    Text("Done", fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
+    if (childToDelete != null) {
+        val target = childToDelete!!
+        AlertDialog(
+            onDismissRequest = { childToDelete = null },
+            title = { Text("Remove Child Profile?") },
+            text = { Text("Remove ${target.name} from your family?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        childToDelete = null
+                        scope.launch {
+                            val res = repository.deleteParentChild(target.id)
+                            res.onSuccess {
+                                children = children.filterNot { it.id == target.id }
+                                Toast.makeText(context, "Child account removed", Toast.LENGTH_SHORT).show()
+                            }.onFailure { err ->
+                                Toast.makeText(context, err.message ?: "Failed to remove", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                ) {
+                    Text("Remove")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { childToDelete = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (videoRequestToPreview != null) {
+        val req = videoRequestToPreview!!
+        ParentVideoPreviewDialog(
+            request = req,
+            isPending = req.status == "PENDING",
+            isBusy = busyRequestId == req.id,
+            onDismiss = { videoRequestToPreview = null },
+            onDecide = { id, dec ->
+                busyRequestId = id
+                scope.launch {
+                    val res = repository.decideParentVideoRequest(id, dec)
+                    busyRequestId = null
+                    res.onSuccess { updated ->
+                        videoRequests = videoRequests.map {
+                            if (it.id == id) updated else it
+                        }
+                        videoRequestToPreview = null
+                        Toast.makeText(
+                            context,
+                            if (dec == "APPROVED") "Video approved" else "Request declined",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }.onFailure { err ->
+                        Toast.makeText(
+                            context,
+                            err.message ?: "Failed to update request",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+        )
+    }
+
+    if (showShareYouTubeSheet) {
+        ShareYouTubeApproveSheet(
+            initialSharedText = "",
+            repository = repository,
+            onDismiss = { showShareYouTubeSheet = false },
+            onApproved = { loadDashboard() }
+        )
+    }
+}
+
+@Composable
+private fun VideoRequestsTab(
+    requests: List<ParentVideoRequestDto>,
+    busyRequestId: String?,
+    onOpenShareApprove: () -> Unit,
+    onPreviewVideo: (ParentVideoRequestDto) -> Unit,
+    onDecide: (String, String) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = PinkPrimary.copy(alpha = 0.08f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenShareApprove() }
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(PinkPrimary),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Approve a YouTube Video or @Channel",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Paste a link here — or tap Share → FamiSpace from the YouTube app",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        if (requests.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 40.dp, horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircleOutline,
+                            contentDescription = null,
+                            tint = GreenSuccess,
+                            modifier = Modifier.size(56.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "No Pending Requests",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "When your child searches YouTube for a new video, their request will appear here for approval.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        items(requests, key = { it.id }) { req ->
+            val isPending = req.status == "PENDING"
+            val statusColor = when (req.status) {
+                "APPROVED" -> GreenSuccess
+                "REJECTED" -> PinkLight
+                else -> YellowWarning
+            }
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (req.thumbnailUrl.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 104.dp, height = 62.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onPreviewVideo(req) }
+                            ) {
+                                AsyncImage(
+                                    model = req.thumbnailUrl,
+                                    contentDescription = req.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color.Black.copy(alpha = 0.35f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.PlayArrow,
+                                        contentDescription = "Preview Video",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = req.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "${req.channelTitle} • Requested by ${req.kidName.ifBlank { req.kidEmail }}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(statusColor.copy(alpha = 0.16f))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = req.status,
+                                    color = statusColor,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { onPreviewVideo(req) },
+                            modifier = if (isPending) Modifier.weight(1f) else Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Preview")
+                        }
+                        if (isPending) {
+                            OutlinedButton(
+                                onClick = { onDecide(req.id, "REJECTED") },
+                                enabled = busyRequestId != req.id,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Decline")
+                            }
+                            Button(
+                                onClick = { onDecide(req.id, "APPROVED") },
+                                enabled = busyRequestId != req.id,
+                                colors = ButtonDefaults.buttonColors(containerColor = GreenSuccess),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Approve", color = Color.Black, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ParentVideoPreviewDialog(
+    request: ParentVideoRequestDto,
+    isPending: Boolean,
+    isBusy: Boolean,
+    onDismiss: () -> Unit,
+    onDecide: (String, String) -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 16.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Visibility,
+                            contentDescription = null,
+                            tint = PinkPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "Preview Video Request",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                val vidId = request.youtubeVideoId.ifBlank {
+                    val regex = "vi/([^/]+)".toRegex()
+                    regex.find(request.thumbnailUrl)?.groupValues?.getOrNull(1) ?: ""
+                }
+
+                if (vidId.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(200.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.Black)
+                    ) {
+                        YouTubeIFramePlayer(
+                            videoId = vidId,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                } else if (request.thumbnailUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = request.thumbnailUrl,
+                        contentDescription = request.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = request.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "${request.channelTitle} • Requested by ${request.kidName.ifBlank { request.kidEmail }}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (vidId.isNotBlank()) {
+                    val ytUrl = "https://www.youtube.com/watch?v=$vidId"
+                    val context = LocalContext.current
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                try {
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(ytUrl))
+                                    context.startActivity(intent)
+                                } catch (_: Exception) {}
+                            }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = "Review on YouTube",
+                            tint = BlueSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = ytUrl,
+                            fontSize = 11.sp,
+                            color = BlueSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                if (isPending) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                onDecide(request.id, "REJECTED")
+                                onDismiss()
+                            },
+                            enabled = !isBusy,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Decline")
+                        }
+                        Button(
+                            onClick = {
+                                onDecide(request.id, "APPROVED")
+                                onDismiss()
+                            },
+                            enabled = !isBusy,
+                            colors = ButtonDefaults.buttonColors(containerColor = GreenSuccess),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Approve", color = Color.Black, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                } else {
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Close Preview")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MyKidsTab(
+    children: List<ParentChildDto>,
+    weeklyInsights: WeeklyInsightsDataDto? = null,
+    isGeneratingPairCodeForId: String? = null,
+    isSwitchingChildId: String? = null,
+    onAddChild: () -> Unit,
+    onWatchAsChild: (ParentChildDto) -> Unit,
+    onPairDevice: (ParentChildDto) -> Unit,
+    onViewHistory: (ParentChildDto) -> Unit,
+    onEditOverrides: (ParentChildDto) -> Unit,
+    onDeleteChild: (ParentChildDto) -> Unit
+) {
+    if (children.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(32.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    imageVector = Icons.Default.FamilyRestroom,
+                    contentDescription = null,
+                    tint = BlueSecondary,
+                    modifier = Modifier.size(56.dp)
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "No Child Profiles Yet",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Add a passwordless child profile in seconds — no email or password required.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(
+                    onClick = onAddChild,
+                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                ) {
+                    Icon(Icons.Default.PersonAdd, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Add Child Profile", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        weeklyInsights?.let { insights ->
+            item(key = "weekly_insights_summary") {
+                WeeklyInsightsCard(insights = insights)
+            }
+        }
+        items(children, key = { it.id }) { child ->
+            val ageText = when (child.ageRating.uppercase()) {
+                "TODDLER" -> "Toddlers (1.5–3)"
+                "YOUNG_KIDS" -> "Young Kids (4–6)"
+                "OLDER_KIDS" -> "Older Kids (7+)"
+                else -> "All Ages"
+            }
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(BlueSecondary.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = child.name.firstOrNull()?.uppercaseChar()?.toString() ?: "K",
+                                fontWeight = FontWeight.Bold,
+                                color = BlueSecondary,
+                                fontSize = 18.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = child.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = child.displaySubtitle(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "$ageText • Limit: ${child.dailyLimitMinutes}m/day",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BlueSecondary
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            val hasOverrides = child.overrides.isNotEmpty()
+                            Text(
+                                text = if (hasOverrides) "Custom Override (${child.overrides.size})" else "Using Global Controls",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (hasOverrides) PinkPrimary else GreenSuccess,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        IconButton(onClick = { onViewHistory(child) }) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = "Activity & Search History",
+                                tint = GreenSuccess
+                            )
+                        }
+                        IconButton(onClick = { onEditOverrides(child) }) {
+                            Icon(
+                                imageVector = Icons.Default.Tune,
+                                contentDescription = "Kid Controls",
+                                tint = BlueSecondary
+                            )
+                        }
+                        IconButton(onClick = { onDeleteChild(child) }) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = "Remove child",
+                                tint = PinkLight
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { onWatchAsChild(child) },
+                            enabled = isSwitchingChildId != child.id,
+                            colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (isSwitchingChildId == child.id) "Opening..." else "Watch", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { onPairDevice(child) },
+                            enabled = isGeneratingPairCodeForId != child.id,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (isGeneratingPairCodeForId == child.id) "Generating..." else "Pair Device", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeeklyInsightsCard(insights: WeeklyInsightsDataDto) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = BlueSecondary.copy(alpha = 0.08f))
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.Insights, contentDescription = null, tint = BlueSecondary, modifier = Modifier.size(18.dp))
+                    Text("This Week's Family Insights", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    text = "${insights.summary.totalVideosWatched7d} watched",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = BlueSecondary
+                )
+            }
+            if (insights.children.isEmpty() || insights.summary.totalVideosWatched7d == 0) {
+                Text(
+                    text = "Topic preferences and approved video counts from the past 7 days will appear here once your kids watch.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                insights.children.forEach { childStat ->
+                    val topicsSummary = if (childStat.topTopics.isEmpty()) {
+                        "No watch activity yet"
+                    } else {
+                        childStat.topTopics.joinToString(" • ") { "${it.topic} (${it.percent}%)" }
+                    }
+                    Text(
+                        text = "${childStat.childName} (${childStat.videosWatched7d} vids): $topicsSummary",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                if (!insights.allowWeeklyInsights) {
+                    Text(
+                        text = "Showing top topic per child (Free). Family Pass unlocks full topic & channel breakdowns.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PinkPrimary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ControlsTab(
+    repository: FamiSpaceRepository,
+    globalControls: GlobalParentalControlsDto,
+    onSaveGlobal: (GlobalParentalControlsDto, () -> Unit) -> Unit,
+    onOpenProfilePicker: () -> Unit,
+    onLogout: () -> Unit
+) {
+    val prefs = remember { repository.getPreferences() }
+    val themeMode by prefs.themeModeFlow.collectAsState()
+    var pin by remember(globalControls) { mutableStateOf(globalControls.parentPin) }
+    var dailyLimit by remember(globalControls) { mutableStateOf(globalControls.dailyLimitMinutes.toString()) }
+    var ageRating by remember(globalControls) { mutableStateOf(globalControls.ageRating) }
+    var ytSearchEnabled by remember(globalControls) { mutableStateOf(globalControls.youtubeSearchEnabled) }
+    var ytRequireApproval by remember(globalControls) { mutableStateOf(globalControls.searchRequireApproval) }
+    var contentLanguage by remember(globalControls) { mutableStateOf(globalControls.contentLanguage) }
+    var cultureMode by remember(globalControls) { mutableStateOf(globalControls.cultureMode) }
+    var quietHoursEnabled by remember(globalControls) { mutableStateOf(globalControls.quietHoursEnabled) }
+    var quietHoursStart by remember(globalControls) { mutableStateOf(globalControls.quietHoursStart) }
+    var quietHoursEnd by remember(globalControls) { mutableStateOf(globalControls.quietHoursEnd) }
+    var episodeLimit by remember(globalControls) { mutableIntStateOf(globalControls.episodeLimitPerSession) }
+    var isSaving by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Global Parental Controls (All Kids)",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Applies to all kids by default unless overridden on an individual child in My Kids.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = pin,
+                        onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) pin = it },
+                        label = { Text("Global PIN") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = dailyLimit,
+                        onValueChange = { if (it.all(Char::isDigit)) dailyLimit = it },
+                        label = { Text("Daily Limit (m)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("ALL" to "All", "TODDLER" to "1.5–3", "YOUNG_KIDS" to "4–6", "OLDER_KIDS" to "7+").forEach { (code, label) ->
+                        FilterChip(
+                            selected = ageRating == code,
+                            onClick = { ageRating = code },
+                            label = { Text(label, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("YouTube Search", style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = ytSearchEnabled, onCheckedChange = { ytSearchEnabled = it })
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Require Parent Approval", style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = ytRequireApproval, onCheckedChange = { ytRequireApproval = it })
+                }
+                Text("Family Language", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("all" to "All", "en" to "English", "id" to "Indonesia", "bilingual" to "Bilingual").forEach { (code, label) ->
+                        FilterChip(
+                            selected = contentLanguage == code,
+                            onClick = { contentLanguage = code },
+                            label = { Text(label, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Text("Culture Focus", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("GLOBAL" to "Global Mix", "ID" to "Indonesia-First").forEach { (code, label) ->
+                        FilterChip(
+                            selected = cultureMode == code,
+                            onClick = { cultureMode = code },
+                            label = { Text(label, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Scheduled Quiet Hours", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Show sleeping screen during bedtime", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = quietHoursEnabled, onCheckedChange = { quietHoursEnabled = it })
+                }
+                if (quietHoursEnabled) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("19:30" to "06:30", "20:00" to "07:00", "21:00" to "07:00").forEach { (s, e) ->
+                            FilterChip(
+                                selected = quietHoursStart == s && quietHoursEnd == e,
+                                onClick = { quietHoursStart = s; quietHoursEnd = e },
+                                label = { Text("$s–$e", fontSize = 11.sp) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = quietHoursStart,
+                            onValueChange = { quietHoursStart = it },
+                            label = { Text("Start (HH:mm)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = quietHoursEnd,
+                            onValueChange = { quietHoursEnd = it },
+                            label = { Text("End (HH:mm)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Text("Stop After N Videos (Per Session)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "Off", 1 to "1", 2 to "2", 3 to "3", 5 to "5").forEach { (cnt, label) ->
+                        FilterChip(
+                            selected = episodeLimit == cnt,
+                            onClick = { episodeLimit = cnt },
+                            label = { Text(label, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Button(
+                    onClick = {
+                        isSaving = true
+                        onSaveGlobal(
+                            globalControls.copy(
+                                parentPin = pin.ifBlank { "1234" },
+                                dailyLimitMinutes = dailyLimit.toIntOrNull() ?: 45,
+                                ageRating = ageRating,
+                                youtubeSearchEnabled = ytSearchEnabled,
+                                searchRequireApproval = ytRequireApproval,
+                                contentLanguage = contentLanguage,
+                                cultureMode = cultureMode,
+                                quietHoursEnabled = quietHoursEnabled,
+                                quietHoursStart = quietHoursStart.ifBlank { "20:00" },
+                                quietHoursEnd = quietHoursEnd.ifBlank { "07:00" },
+                                episodeLimitPerSession = episodeLimit
+                            )
+                        ) { isSaving = false }
+                    },
+                    enabled = !isSaving,
+                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (isSaving) "Saving..." else "Save Global Controls", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "App Theme & Switcher",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("LIGHT" to "Light", "DARK" to "Dark", "SYSTEM" to "System").forEach { (code, label) ->
+                        FilterChip(
+                            selected = themeMode == code,
+                            onClick = { prefs.themeMode = code },
+                            label = { Text(label, fontSize = 12.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = onOpenProfilePicker,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.People, contentDescription = null, tint = PinkPrimary)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Open \"Who's Watching?\" Switcher", color = PinkPrimary, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        OutlinedButton(
+            onClick = onLogout,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = PinkPrimary)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Sign Out of Parent Mode", color = PinkPrimary, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddChildAccountView(
+    onBack: () -> Unit,
+    onSubmit: (
+        name: String,
+        ageRating: String,
+        birthday: String?,
+        religion: String?,
+        onDone: (String?) -> Unit
+    ) -> Unit
+) {
+    val context = LocalContext.current
+    var name by remember { mutableStateOf("") }
+    var birthday by remember { mutableStateOf("") }
+    var ageRating by remember { mutableStateOf("YOUNG_KIDS") }
+    var religion by remember { mutableStateOf<String?>(null) }
+    var isSaving by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    val ageOptions = listOf(
+        "TODDLER" to "Tier 1: Toddler TV (1.5–3)",
+        "YOUNG_KIDS" to "Tier 2: Young Kids (4–6)",
+        "OLDER_KIDS" to "Tier 3: Older Kids (7+)",
+        "ALL" to "All Ages"
+    )
+
+    val religionOptions = listOf(
+        "NONE" to "None (Secular Only)",
+        "ISLAM" to "Islam",
+        "CHRISTIANITY" to "Christianity",
+        "CATHOLICISM" to "Catholicism",
+        "HINDUISM" to "Hinduism",
+        "BUDDHISM" to "Buddhism",
+        "JUDAISM" to "Judaism",
+        "CONFUCIANISM" to "Confucianism"
+    )
+
+    fun suggestTierFromBirthday(raw: String): String? {
+        val parts = raw.trim().split("-")
+        val year = parts.firstOrNull()?.toIntOrNull() ?: return null
+        if (year !in 2005..2026) return null
+        val approxAge = 2026 - year
+        return when {
+            approxAge <= 3 -> "TODDLER"
+            approxAge <= 6 -> "YOUNG_KIDS"
+            else -> "OLDER_KIDS"
+        }
+    }
+
+    if (showDatePicker) {
+        val initialMillis = remember(birthday) {
+            val parts = birthday.trim().split("-")
+            if (parts.size == 3) {
+                val y = parts[0].toIntOrNull()
+                val m = parts[1].toIntOrNull()
+                val d = parts[2].toIntOrNull()
+                if (y != null && m != null && d != null && m in 1..12 && d in 1..31) {
+                    val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+                        clear()
+                        set(y, m - 1, d)
+                    }
+                    cal.timeInMillis
+                } else System.currentTimeMillis()
+            } else System.currentTimeMillis()
+        }
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialMillis
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+                                timeInMillis = millis
+                            }
+                            val formatted = String.format(
+                                "%04d-%02d-%02d",
+                                cal.get(java.util.Calendar.YEAR),
+                                cal.get(java.util.Calendar.MONTH) + 1,
+                                cal.get(java.util.Calendar.DAY_OF_MONTH)
+                            )
+                            birthday = formatted
+                            errorMsg = null
+                            suggestTierFromBirthday(formatted)?.let { ageRating = it }
+                        }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text("OK", color = PinkPrimary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    BackHandler(enabled = !isSaving) { onBack() }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = "Add Child Profile",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Passwordless profile for your child",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack, enabled = !isSaving) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Face,
+                        contentDescription = null,
+                        tint = PinkPrimary,
+                        modifier = Modifier.size(32.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "No email or password needed — just enter your child's name and age tier. Kids can switch profiles on this device or pair their own device with a 6-digit code.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it; errorMsg = null },
+                label = { Text("Child Name") },
+                placeholder = { Text("e.g. Maya") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = birthday,
+                onValueChange = {
+                    birthday = it
+                    errorMsg = null
+                    suggestTierFromBirthday(it)?.let { tier -> ageRating = tier }
+                },
+                label = { Text("Birthday (Optional, YYYY-MM-DD)") },
+                placeholder = { Text("Tap calendar icon or type YYYY-MM-DD") },
+                trailingIcon = {
+                    IconButton(onClick = { showDatePicker = true }) {
+                        Icon(Icons.Default.DateRange, contentDescription = "Select Birthday", tint = PinkPrimary)
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = "Selecting or typing birthday automatically suggests the recommended age tier below.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Age Tier (Parent decides; birthday suggests)",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ageOptions.take(2).forEach { (code, label) ->
+                        FilterChip(
+                            selected = ageRating == code,
+                            onClick = { ageRating = code },
+                            label = { Text(label, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ageOptions.drop(2).forEach { (code, label) ->
+                        FilterChip(
+                            selected = ageRating == code,
+                            onClick = { ageRating = code },
+                            label = { Text(label, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Faith & Religion (optional)",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "If unselected, religious content is completely hidden for this child.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    religionOptions.take(2).forEach { (code, label) ->
+                        FilterChip(
+                            selected = if (code == "NONE") religion == null else religion == code,
+                            onClick = { religion = if (code == "NONE") null else code },
+                            label = { Text(label, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    religionOptions.slice(2..4).forEach { (code, label) ->
+                        FilterChip(
+                            selected = religion == code,
+                            onClick = { religion = code },
+                            label = { Text(label, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    religionOptions.drop(5).forEach { (code, label) ->
+                        FilterChip(
+                            selected = religion == code,
+                            onClick = { religion = code },
+                            label = { Text(label, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            if (errorMsg != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = errorMsg!!,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onBack,
+                    enabled = !isSaving,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Cancel")
+                }
+                Button(
+                    onClick = {
+                        if (name.isBlank()) {
+                            errorMsg = "Please enter your child's name."
+                            return@Button
+                        }
+                        isSaving = true
+                        errorMsg = null
+                        onSubmit(name, ageRating, birthday.trim().ifBlank { null }, religion) { err ->
+                            isSaving = false
+                            if (err != null) errorMsg = err
+                        }
+                    },
+                    enabled = !isSaving,
+                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
+                    modifier = Modifier.weight(1.5f)
+                ) {
+                    Text(if (isSaving) "Creating Profile..." else "Create Child Profile")
+                }
+            }
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditChildControlsView(
+    child: ParentChildDto,
+    globalControls: GlobalParentalControlsDto,
+    onBack: () -> Unit,
+    onWakeToddlerTv: ((String?) -> Unit) -> Unit = {},
+    onSave: (Map<String, Any?>, (String?) -> Unit) -> Unit
+) {
+    var dailyLimit by remember { mutableStateOf(child.dailyLimitMinutes.toString()) }
+    var pin by remember { mutableStateOf(child.parentPin) }
+    var ageRating by remember { mutableStateOf(child.ageRating) }
+    var ytEnabled by remember { mutableStateOf(child.youtubeSearchEnabled) }
+    var toddlerLoopMinutes by remember { mutableIntStateOf(child.toddlerLoopMinutes) }
+    var toddlerCooldownMinutes by remember { mutableIntStateOf(child.toddlerCooldownMinutes) }
+    var toddlerSubStage by remember { mutableStateOf(child.toddlerSubStage) }
+    var contentLanguage by remember { mutableStateOf(child.contentLanguage) }
+    var cultureMode by remember { mutableStateOf(child.cultureMode) }
+    var religion by remember { mutableStateOf(child.religion) }
+    var quietHoursEnabled by remember { mutableStateOf(child.quietHoursEnabled) }
+    var quietHoursStart by remember { mutableStateOf(child.quietHoursStart) }
+    var quietHoursEnd by remember { mutableStateOf(child.quietHoursEnd) }
+    var episodeLimit by remember { mutableIntStateOf(child.episodeLimitPerSession) }
+    var enabledTopics by remember {
+        mutableStateOf(
+            if (child.toddlerEnabledTopics.isNotEmpty()) child.toddlerEnabledTopics.toSet()
+            else setOf("Music & Rhymes", "Animals & Nature", "Learning & ABCs", "Art & Crafts", "Kids Yoga & Active", "Stories & Reading")
+        )
+    }
+    var isSaving by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val allToddlerTopics = listOf(
+        "Music & Rhymes",
+        "Animals & Nature",
+        "Learning & ABCs",
+        "Art & Crafts",
+        "Kids Yoga & Active",
+        "Stories & Reading",
+        "Cartoons & Fun"
+    )
+
+    fun doSave() {
+        if (pin.length != 4) {
+            errorMsg = "PIN must be 4 digits"
+            return
+        }
+        isSaving = true
+        onSave(
+            mapOf(
+                "dailyLimitMinutes" to (dailyLimit.toIntOrNull() ?: globalControls.dailyLimitMinutes),
+                "parentPin" to pin,
+                "ageRating" to ageRating,
+                "youtubeSearchEnabled" to if (ageRating == "TODDLER") false else ytEnabled,
+                "toddlerLoopMinutes" to toddlerLoopMinutes,
+                "toddlerCooldownMinutes" to toddlerCooldownMinutes,
+                "toddlerSubStage" to toddlerSubStage,
+                "contentLanguage" to contentLanguage,
+                "cultureMode" to cultureMode,
+                "religion" to religion,
+                "quietHoursEnabled" to quietHoursEnabled,
+                "quietHoursStart" to quietHoursStart.ifBlank { "20:00" },
+                "quietHoursEnd" to quietHoursEnd.ifBlank { "07:00" },
+                "episodeLimitPerSession" to episodeLimit,
+                "toddlerEnabledTopics" to allToddlerTopics.filter { it in enabledTopics }
+            )
+        ) { err ->
+            isSaving = false
+            if (err != null) errorMsg = err
+        }
+    }
+
+    BackHandler(enabled = !isSaving) { onBack() }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = "${child.name} • Parental Controls",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Individual settings & age tier overrides",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack, enabled = !isSaving) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    Button(
+                        onClick = { doSave() },
+                        enabled = !isSaving,
+                        colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
+                        modifier = Modifier.padding(end = 8.dp)
+                    ) {
+                        Text(if (isSaving) "Saving..." else "Save")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Tune,
+                        contentDescription = null,
+                        tint = PinkPrimary,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "Global defaults: ${globalControls.dailyLimitMinutes}m/day • ${globalControls.contentLanguage.uppercase()} • PIN ${globalControls.parentPin}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Text("Age Rating Tier", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("TODDLER" to "T1: 1.5-3", "YOUNG_KIDS" to "T2: 4-6", "OLDER_KIDS" to "T3: 7+", "ALL" to "All").forEach { (code, label) ->
+                    FilterChip(
+                        selected = ageRating == code,
+                        onClick = { ageRating = code },
+                        label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            if (ageRating == "TODDLER") {
+                Text("Toddler TV Session Loop", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(10, 15, 20).forEach { mins ->
+                        FilterChip(
+                            selected = toddlerLoopMinutes == mins,
+                            onClick = { toddlerLoopMinutes = mins },
+                            label = { Text("${mins}m", fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Text("Nap Cooldown", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(15, 30, 45, 60).forEach { mins ->
+                        FilterChip(
+                            selected = toddlerCooldownMinutes == mins,
+                            onClick = { toddlerCooldownMinutes = mins },
+                            label = { Text("${mins}m", fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Text("Development Sub-stage", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("AUTO" to "Auto", "EARLY" to "1.5-2y", "OLDER" to "2-3y").forEach { (code, label) ->
+                        FilterChip(
+                            selected = toddlerSubStage == code,
+                            onClick = { toddlerSubStage = code },
+                            label = { Text(label, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Text("Language & Culture Mode", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("all" to "All", "en" to "EN", "id" to "ID", "bilingual" to "EN+ID").forEach { (code, label) ->
+                        FilterChip(
+                            selected = contentLanguage == code,
+                            onClick = { contentLanguage = code },
+                            label = { Text(label, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("GLOBAL" to "Global", "ID" to "Indonesia").forEach { (code, label) ->
+                        FilterChip(
+                            selected = cultureMode == code,
+                            onClick = { cultureMode = code },
+                            label = { Text(label, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Text("Enabled TV Channels", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                allToddlerTopics.forEach { topic ->
+                    val checked = topic in enabledTopics
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                enabledTopics = if (checked && enabledTopics.size > 1) {
+                                    enabledTopics - topic
+                                } else {
+                                    enabledTopics + topic
+                                }
+                            },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = checked,
+                            onCheckedChange = { next ->
+                                enabledTopics = if (!next && enabledTopics.size > 1) {
+                                    enabledTopics - topic
+                                } else if (next) {
+                                    enabledTopics + topic
+                                } else enabledTopics
+                            }
+                        )
+                        Text(topic, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        isSaving = true
+                        onWakeToddlerTv { err ->
+                            isSaving = false
+                            if (err != null) errorMsg = err
+                        }
+                    },
+                    enabled = !isSaving,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("☀️ Wake Up Toddler TV Now")
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = dailyLimit,
+                        onValueChange = { if (it.all(Char::isDigit)) dailyLimit = it },
+                        label = { Text("Daily Limit (minutes)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = pin,
+                        onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) pin = it },
+                        label = { Text("Parent PIN") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("YouTube Search Enabled", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                Text("Allow searching allowed channels on YouTube", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(checked = ytEnabled, onCheckedChange = { ytEnabled = it })
+                        }
+                    }
+                }
+            }
+
+            Text("Quiet Hours & Episode Auto-Stop", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Scheduled Quiet Hours", style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = quietHoursEnabled, onCheckedChange = { quietHoursEnabled = it })
+            }
+            if (quietHoursEnabled) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = quietHoursStart,
+                        onValueChange = { quietHoursStart = it },
+                        label = { Text("Start (HH:mm)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = quietHoursEnd,
+                        onValueChange = { quietHoursEnd = it },
+                        label = { Text("End (HH:mm)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            Text("Stop After N Videos", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0 to "Off", 1 to "1", 2 to "2", 3 to "3", 5 to "5").forEach { (cnt, label) ->
+                    FilterChip(
+                        selected = episodeLimit == cnt,
+                        onClick = { episodeLimit = cnt },
+                        label = { Text(label, fontSize = 11.sp) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Text("Faith & Religious Content Filter", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text(
+                "Optional faith filter. If None, videos and stories with religious themes are completely hidden.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val relOptions = listOf(
+                "NONE" to "None (Secular Only)",
+                "ISLAM" to "Islam",
+                "CHRISTIANITY" to "Christianity",
+                "CATHOLICISM" to "Catholicism",
+                "HINDUISM" to "Hinduism",
+                "BUDDHISM" to "Buddhism",
+                "JUDAISM" to "Judaism",
+                "CONFUCIANISM" to "Confucianism"
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                relOptions.take(2).forEach { (code, label) ->
+                    FilterChip(
+                        selected = if (code == "NONE") religion == null else religion == code,
+                        onClick = { religion = if (code == "NONE") null else code },
+                        label = { Text(label, fontSize = 10.sp) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                relOptions.slice(2..4).forEach { (code, label) ->
+                    FilterChip(
+                        selected = religion == code,
+                        onClick = { religion = code },
+                        label = { Text(label, fontSize = 10.sp) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                relOptions.drop(5).forEach { (code, label) ->
+                    FilterChip(
+                        selected = religion == code,
+                        onClick = { religion = code },
+                        label = { Text(label, fontSize = 10.sp) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            OutlinedButton(
+                onClick = {
+                    isSaving = true
+                    onSave(
+                        mapOf(
+                            "parentPin" to null,
+                            "dailyLimitMinutes" to null,
+                            "ageRating" to null,
+                            "religion" to null,
+                            "youtubeSearchEnabled" to null,
+                            "quietHoursEnabled" to null,
+                            "quietHoursStart" to null,
+                            "quietHoursEnd" to null,
+                            "episodeLimitPerSession" to null
+                        )
+                    ) { err ->
+                        isSaving = false
+                        if (err != null) errorMsg = err
+                    }
+                },
+                enabled = !isSaving,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Reset to Global Controls")
+            }
+
+            if (errorMsg != null) {
+                Text(errorMsg!!, color = PinkLight, style = MaterialTheme.typography.bodySmall)
+            }
+
+            Button(
+                onClick = { doSave() },
+                enabled = !isSaving,
+                colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+            ) {
+                Text(if (isSaving) "Saving Changes..." else "Save Changes", fontWeight = FontWeight.Bold)
+            }
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChildActivityHistoryView(
+    child: ParentChildDto,
+    repository: FamiSpaceRepository,
+    onPreviewVideo: (ParentVideoRequestDto) -> Unit = {},
+    onBack: () -> Unit
+) {
+    BackHandler(enabled = true) { onBack() }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var activeTab by remember { mutableIntStateOf(0) } // 0 = Watch, 1 = Searches, 2 = Requests
+    var isLoading by remember { mutableStateOf(true) }
+    var data by remember { mutableStateOf(KidActivityHistoryData()) }
+
+    fun resolveVideoUrl(item: com.famispace.app.data.model.KidHistoryItem): String? {
+        val ytId = item.youtubeVideoId?.trim()?.ifBlank { null }
+            ?: if (item.sourceType == "YOUTUBE" && !item.videoId.isNullOrBlank()) item.videoId.trim() else null
+            ?: if (!item.videoId.isNullOrBlank() && item.videoId.length == 11 && !item.videoId.contains("-")) item.videoId.trim() else null
+        if (!ytId.isNullOrBlank()) {
+            return "https://www.youtube.com/watch?v=$ytId"
+        }
+        if (item.sourceUrl.isNotBlank() && (item.sourceUrl.startsWith("http://") || item.sourceUrl.startsWith("https://"))) {
+            return item.sourceUrl
+        }
+        return null
+    }
+
+    fun resolveYoutubeId(item: com.famispace.app.data.model.KidHistoryItem): String {
+        return item.youtubeVideoId?.trim()?.ifBlank { null }
+            ?: if (item.sourceType == "YOUTUBE" && !item.videoId.isNullOrBlank()) item.videoId.trim() else null
+            ?: if (!item.videoId.isNullOrBlank() && item.videoId.length == 11 && !item.videoId.contains("-")) item.videoId.trim() else null
+            ?: run {
+                val regex = "vi/([^/]+)".toRegex()
+                regex.find(item.thumbnailUrl)?.groupValues?.getOrNull(1) ?: ""
+            }
+    }
+
+    fun loadHistory() {
+        scope.launch {
+            isLoading = true
+            repository.getChildActivityHistory(child.id).onSuccess {
+                data = it
+            }
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(child.id) {
+        loadHistory()
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = "${child.name} • Activity History",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${child.ageRating.replace('_', ' ')} • Activity & Channels",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back to Parent Dashboard"
+                        )
+                    }
+                },
+                actions = {
+                    if (activeTab == 0 || activeTab == 1) {
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    if (activeTab == 0) {
+                                        repository.clearChildWatchHistory(child.id)
+                                    } else {
+                                        repository.clearChildSearchHistory(child.id)
+                                    }
+                                    loadHistory()
+                                }
+                            }
+                        ) {
+                            Text("Clear Tab", color = PinkLight, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            )
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+                if (child.ageRating == "TODDLER") {
+                    Text(
+                        text = "Toddler TV Mode is linear & search-free (Watched history only).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                } else {
+                    TabRow(selectedTabIndex = activeTab) {
+                        Tab(
+                            selected = activeTab == 0,
+                            onClick = { activeTab = 0 },
+                            text = { Text("Watched (${data.watchHistory.size})", fontSize = 10.sp) }
+                        )
+                        Tab(
+                            selected = activeTab == 1,
+                            onClick = { activeTab = 1 },
+                            text = { Text("Searches (${data.searchHistory.size})", fontSize = 10.sp) }
+                        )
+                        Tab(
+                            selected = activeTab == 2,
+                            onClick = { activeTab = 2 },
+                            text = { Text("Requests (${data.videoRequests.size})", fontSize = 10.sp) }
+                        )
+                        Tab(
+                            selected = activeTab == 3,
+                            onClick = { activeTab = 3 },
+                            text = { Text("@Channels (${data.youtubeSubscriptions.size})", fontSize = 10.sp) }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+
+                if (isLoading) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = PinkPrimary)
+                    }
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        when (activeTab) {
+                            0 -> {
+                                if (data.watchHistory.isEmpty()) {
+                                    item {
+                                        Text(
+                                            text = "No videos watched yet.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                } else {
+                                    items(data.watchHistory, key = { it.id }) { item ->
+                                        val yId = resolveYoutubeId(item)
+                                        val reviewUrl = resolveVideoUrl(item)
+                                        val thumbUrl = item.thumbnailUrl.ifBlank {
+                                            if (yId.isNotBlank()) "https://img.youtube.com/vi/$yId/mqdefault.jpg" else ""
+                                        }
+
+                                        Card(
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = CardDefaults.cardColors(
+                                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                                            ),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(modifier = Modifier.padding(12.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    if (thumbUrl.isNotBlank()) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(width = 96.dp, height = 58.dp)
+                                                                .clip(RoundedCornerShape(8.dp))
+                                                                .clickable {
+                                                                    if (reviewUrl != null) {
+                                                                        onPreviewVideo(
+                                                                            ParentVideoRequestDto(
+                                                                                id = item.id,
+                                                                                kidId = child.id,
+                                                                                kidEmail = child.email,
+                                                                                kidName = child.name,
+                                                                                youtubeVideoId = yId,
+                                                                                title = item.title,
+                                                                                channelTitle = item.channelTitle,
+                                                                                thumbnailUrl = thumbUrl,
+                                                                                status = "APPROVED",
+                                                                                createdAt = item.watchedAt
+                                                                            )
+                                                                        )
+                                                                    }
+                                                                }
+                                                        ) {
+                                                            AsyncImage(
+                                                                model = thumbUrl,
+                                                                contentDescription = item.title,
+                                                                contentScale = ContentScale.Crop,
+                                                                modifier = Modifier.fillMaxSize()
+                                                            )
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .fillMaxSize()
+                                                                    .background(Color.Black.copy(alpha = 0.3f)),
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Default.PlayArrow,
+                                                                    contentDescription = "Preview",
+                                                                    tint = Color.White,
+                                                                    modifier = Modifier.size(24.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                        Spacer(modifier = Modifier.width(10.dp))
+                                                    }
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = item.title,
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 13.sp,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Spacer(modifier = Modifier.height(2.dp))
+                                                        Text(
+                                                            text = "${item.channelTitle} • ${if (item.isApprovedSearch) "Approved Search" else "Curated"}",
+                                                            fontSize = 11.sp,
+                                                            color = BlueSecondary,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        if (item.watchedAt.isNotBlank()) {
+                                                            Text(
+                                                                text = item.watchedAt,
+                                                                fontSize = 10.sp,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                    }
+                                                }
+
+                                                if (!reviewUrl.isNullOrBlank()) {
+                                                    Spacer(modifier = Modifier.height(8.dp))
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        OutlinedButton(
+                                                            onClick = {
+                                                                onPreviewVideo(
+                                                                    ParentVideoRequestDto(
+                                                                        id = item.id,
+                                                                        kidId = child.id,
+                                                                        kidEmail = child.email,
+                                                                        kidName = child.name,
+                                                                        youtubeVideoId = yId,
+                                                                        title = item.title,
+                                                                        channelTitle = item.channelTitle,
+                                                                        thumbnailUrl = thumbUrl,
+                                                                        status = "APPROVED",
+                                                                        createdAt = item.watchedAt
+                                                                    )
+                                                                )
+                                                            },
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                            modifier = Modifier
+                                                                .height(30.dp)
+                                                                .weight(1f)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.PlayArrow,
+                                                                contentDescription = null,
+                                                                tint = PinkPrimary,
+                                                                modifier = Modifier.size(14.dp)
+                                                            )
+                                                            Spacer(modifier = Modifier.width(3.dp))
+                                                            Text(
+                                                                text = "Preview In-App",
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.SemiBold
+                                                            )
+                                                        }
+
+                                                        Button(
+                                                            onClick = {
+                                                                try {
+                                                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(reviewUrl))
+                                                                    context.startActivity(intent)
+                                                                } catch (e: Exception) {
+                                                                    Toast.makeText(context, "Could not open link", Toast.LENGTH_SHORT).show()
+                                                                }
+                                                            },
+                                                            colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                            modifier = Modifier
+                                                                .height(30.dp)
+                                                                .weight(1f)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                                                contentDescription = null,
+                                                                tint = Color.White,
+                                                                modifier = Modifier.size(13.dp)
+                                                            )
+                                                            Spacer(modifier = Modifier.width(3.dp))
+                                                            Text(
+                                                                text = "Review Content",
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = Color.White
+                                                            )
+                                                        }
+                                                    }
+                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        modifier = Modifier
+                                                            .clickable {
+                                                                try {
+                                                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(reviewUrl))
+                                                                    context.startActivity(intent)
+                                                                } catch (_: Exception) {}
+                                                            }
+                                                            .padding(vertical = 2.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Link,
+                                                            contentDescription = "Link",
+                                                            tint = BlueSecondary,
+                                                            modifier = Modifier.size(13.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text(
+                                                            text = reviewUrl,
+                                                            fontSize = 10.sp,
+                                                            color = BlueSecondary,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            1 -> {
+                                if (data.searchHistory.isEmpty()) {
+                                    item {
+                                        Text(
+                                            text = "No YouTube search queries logged yet.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                } else {
+                                    items(data.searchHistory, key = { it.id }) { item ->
+                                        val searchUrl = "https://www.youtube.com/results?search_query=" + Uri.encode(item.query)
+                                        Card(
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = CardDefaults.cardColors(
+                                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                                            )
+                                        ) {
+                                            Column(modifier = Modifier.padding(10.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = "🔍 \"${item.query}\"",
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 13.sp
+                                                        )
+                                                        Text(
+                                                            text = "${item.resultsCount} results • ${item.searchedAt}",
+                                                            fontSize = 11.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            try {
+                                                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(searchUrl))
+                                                                context.startActivity(intent)
+                                                            } catch (_: Exception) {}
+                                                        },
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                        modifier = Modifier.height(28.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(13.dp),
+                                                            tint = BlueSecondary
+                                                        )
+                                                        Spacer(modifier = Modifier.width(3.dp))
+                                                        Text("Review Search", fontSize = 10.sp, color = BlueSecondary)
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(
+                                                    text = searchUrl,
+                                                    fontSize = 10.sp,
+                                                    color = BlueSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.clickable {
+                                                        try {
+                                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(searchUrl))
+                                                            context.startActivity(intent)
+                                                        } catch (_: Exception) {}
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            2 -> {
+                                if (data.videoRequests.isEmpty()) {
+                                    item {
+                                        Text(
+                                            text = "No YouTube video requests yet.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                } else {
+                                    items(data.videoRequests, key = { it.id }) { req ->
+                                        val reqUrl = if (req.youtubeVideoId.isNotBlank()) "https://www.youtube.com/watch?v=${req.youtubeVideoId}" else null
+                                        Card(
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = CardDefaults.cardColors(
+                                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                                            )
+                                        ) {
+                                            Column(modifier = Modifier.padding(10.dp)) {
+                                                Text(
+                                                    text = req.title,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.sp,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = "${req.channelTitle} • Status: ${req.status}",
+                                                        fontSize = 11.sp,
+                                                        color = when (req.status) {
+                                                            "APPROVED" -> GreenSuccess
+                                                            "REJECTED" -> PinkLight
+                                                            else -> YellowWarning
+                                                        }
+                                                    )
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                        OutlinedButton(
+                                                            onClick = { onPreviewVideo(req) },
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                            modifier = Modifier.height(28.dp)
+                                                        ) {
+                                                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                            Spacer(modifier = Modifier.width(2.dp))
+                                                            Text("Preview", fontSize = 10.sp)
+                                                        }
+                                                        if (!reqUrl.isNullOrBlank()) {
+                                                            OutlinedButton(
+                                                                onClick = {
+                                                                    try {
+                                                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(reqUrl))
+                                                                        context.startActivity(intent)
+                                                                    } catch (_: Exception) {}
+                                                                },
+                                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                                modifier = Modifier.height(28.dp)
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                                                    contentDescription = null,
+                                                                    tint = BlueSecondary,
+                                                                    modifier = Modifier.size(13.dp)
+                                                                )
+                                                                Spacer(modifier = Modifier.width(2.dp))
+                                                                Text("Link", fontSize = 10.sp, color = BlueSecondary)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                if (!reqUrl.isNullOrBlank()) {
+                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    Text(
+                                                        text = reqUrl,
+                                                        fontSize = 10.sp,
+                                                        color = BlueSecondary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.clickable {
+                                                            try {
+                                                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(reqUrl))
+                                                                context.startActivity(intent)
+                                                            } catch (_: Exception) {}
+                                                        }
+                                                    )
+                                                }
+                                                if (req.createdAt.isNotBlank()) {
+                                                    Text(
+                                                        text = req.createdAt,
+                                                        fontSize = 10.sp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            else -> {
+                                if (data.youtubeSubscriptions.isEmpty()) {
+                                    item {
+                                        Text(
+                                            text = "No @YouTube channels subscribed yet.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                } else {
+                                    items(data.youtubeSubscriptions, key = { "sub_${it.handle}" }) { sub ->
+                                        val cleanHandle = sub.handle.removePrefix("@").let { "@$it" }
+                                        val channelUrl = "https://www.youtube.com/$cleanHandle"
+                                        Card(
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = CardDefaults.cardColors(
+                                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                                            )
+                                        ) {
+                                            Column(modifier = Modifier.padding(10.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            modifier = Modifier.clickable {
+                                                                try {
+                                                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(channelUrl))
+                                                                    context.startActivity(intent)
+                                                                } catch (_: Exception) {}
+                                                            }
+                                                        ) {
+                                                            Text(
+                                                                text = sub.handle,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                fontSize = 13.sp,
+                                                                color = BlueSecondary
+                                                            )
+                                                            Spacer(modifier = Modifier.width(4.dp))
+                                                            Icon(
+                                                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                                                contentDescription = "Open Channel",
+                                                                tint = BlueSecondary,
+                                                                modifier = Modifier.size(13.dp)
+                                                            )
+                                                        }
+                                                        Text(
+                                                            text = sub.title,
+                                                            fontSize = 11.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                    val trustColor = when (sub.trustLevel) {
+                                                        "TRUSTED" -> GreenSuccess
+                                                        "BLOCKED" -> PinkLight
+                                                        else -> YellowWarning
+                                                    }
+                                                    val trustLabel = when (sub.trustLevel) {
+                                                        "TRUSTED" -> "✓ Trusted"
+                                                        "BLOCKED" -> "Blocked"
+                                                        else -> "Supervised"
+                                                    }
+                                                    Text(
+                                                        text = trustLabel,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = trustColor
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    listOf(
+                                                        "TRUSTED" to "Trust (Auto)",
+                                                        "SUPERVISED" to "Supervise",
+                                                        "BLOCKED" to "Block"
+                                                    ).forEach { (level, label) ->
+                                                        val isCurrent = sub.trustLevel == level
+                                                        OutlinedButton(
+                                                            onClick = {
+                                                                if (!isCurrent) {
+                                                                    scope.launch {
+                                                                        repository.updateChildYouTubeSubscriptionTrust(
+                                                                            childId = child.id,
+                                                                            handle = sub.handle,
+                                                                            trustLevel = level
+                                                                        )
+                                                                        loadHistory()
+                                                                    }
+                                                                }
+                                                            },
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                            modifier = Modifier.height(30.dp).weight(1f)
+                                                        ) {
+                                                            Text(
+                                                                text = label,
+                                                                fontSize = 10.sp,
+                                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                                                color = if (isCurrent) PinkPrimary else MaterialTheme.colorScheme.onSurface
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+        }
+    }
+}
