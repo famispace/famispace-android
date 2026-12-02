@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
@@ -80,6 +81,7 @@ fun HomeScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedFeedCategory by remember { mutableStateOf<String?>(null) }
+    var creatorUpsellDismissed by remember { mutableStateOf(prefs.creatorUpsellDismissed) }
     var isToddlerCoolingDown by remember(isToddler) {
         mutableStateOf(isToddler && prefs.isToddlerCoolingDown())
     }
@@ -200,6 +202,11 @@ fun HomeScreen(
                     categories = visibleCategories,
                     allVideos = visibleAllVideos,
                     favoriteIds = favoriteIds,
+                    creatorUpsellDismissed = creatorUpsellDismissed,
+                    onDismissCreatorUpsell = {
+                        prefs.creatorUpsellDismissed = true
+                        creatorUpsellDismissed = true
+                    },
                     onSelectCategory = { viewModel.selectCategory(it) },
                     onVideoClick = onVideoClick,
                     onChannelClick = onChannelClick,
@@ -593,6 +600,8 @@ private fun OlderKidsHomeContent(
     categories: List<Category>,
     allVideos: List<Video>,
     favoriteIds: Set<String>,
+    creatorUpsellDismissed: Boolean,
+    onDismissCreatorUpsell: () -> Unit,
     onSelectCategory: (String?) -> Unit,
     onVideoClick: (String) -> Unit,
     onChannelClick: (String) -> Unit,
@@ -604,12 +613,17 @@ private fun OlderKidsHomeContent(
         val unwatched = allVideos.filterNot { it.isWatchedIn(state.watchedKeys) }
         (if (unwatched.size >= 4) unwatched else allVideos).take(8)
     }
-    val spotlightRows = remember(categories, allVideos, state.dailySeed) {
-        categories
-            .map { cat -> cat to allVideos.filter { it.matchesCategory(cat.name) } }
-            .filter { (_, list) -> list.size >= 3 }
-            .sortedBy { (cat, _) -> calmDailyHash(state.dailySeed, "cat:${cat.name}") }
-            .take(3)
+    val spotlightCap = if (state.parentApprovedVideos.isNotEmpty() && state.trustedChannelVideos.isNotEmpty()) 0 else 1
+    val spotlightRows = remember(categories, allVideos, state.dailySeed, spotlightCap) {
+        if (spotlightCap == 0) {
+            emptyList()
+        } else {
+            categories
+                .map { cat -> cat to allVideos.filter { it.matchesCategory(cat.name) } }
+                .filter { (_, list) -> list.size >= 3 }
+                .sortedBy { (cat, _) -> calmDailyHash(state.dailySeed, "cat:${cat.name}") }
+                .take(spotlightCap)
+        }
     }
     val exploreFeed = remember(allVideos) {
         allVideos.take(40)
@@ -659,7 +673,7 @@ private fun OlderKidsHomeContent(
                 item {
                     ExternalVideoShelfRow(
                         title = "From Grown-Ups",
-                        subtitle = "Videos shared or approved by your parent",
+                        subtitle = null,
                         items = state.parentApprovedVideos,
                         watchedKeys = state.watchedKeys,
                         accentColor = GreenSuccess,
@@ -673,7 +687,7 @@ private fun OlderKidsHomeContent(
                 item {
                     ExternalVideoShelfRow(
                         title = "New From Your @Channels",
-                        subtitle = "Latest uploads from your Parent-Trusted YouTube channels",
+                        subtitle = null,
                         items = state.trustedChannelVideos,
                         watchedKeys = state.watchedKeys,
                         accentColor = CyanAccent,
@@ -681,7 +695,7 @@ private fun OlderKidsHomeContent(
                         onItemClick = onShelfVideoClick
                     )
                 }
-            } else if (!state.isLoadingShelves && state.trustedChannelsCount == 0) {
+            } else if (!creatorUpsellDismissed && !state.isLoadingShelves && state.trustedChannelsCount == 0) {
                 item {
                     Card(
                         shape = RoundedCornerShape(16.dp),
@@ -693,7 +707,7 @@ private fun OlderKidsHomeContent(
                                 .fillMaxWidth()
                                 .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -714,6 +728,17 @@ private fun OlderKidsHomeContent(
                             ) {
                                 Text("Channels", fontWeight = FontWeight.Bold)
                             }
+                            IconButton(
+                                onClick = onDismissCreatorUpsell,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Dismiss",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -723,7 +748,7 @@ private fun OlderKidsHomeContent(
                 item {
                     CuratedShelfRow(
                         title = "Today's Fresh Picks",
-                        subtitle = "Refreshes each morning • Unwatched first",
+                        subtitle = null,
                         videos = dailyPicks,
                         watchedKeys = state.watchedKeys,
                         keyPrefix = "ok_daily",
@@ -883,7 +908,7 @@ private fun PictureTopicHomeContent(
                 item {
                     ExternalVideoShelfRow(
                         title = "From Grown-Ups",
-                        subtitle = "Videos shared or approved by your parent",
+                        subtitle = null,
                         items = state.parentApprovedVideos,
                         watchedKeys = state.watchedKeys,
                         accentColor = GreenSuccess,
@@ -897,7 +922,7 @@ private fun PictureTopicHomeContent(
                 item {
                     ExternalVideoShelfRow(
                         title = "New From Your @Channels",
-                        subtitle = "Latest uploads from Parent-Trusted YouTube channels",
+                        subtitle = null,
                         items = state.trustedChannelVideos,
                         watchedKeys = state.watchedKeys,
                         accentColor = CyanAccent,
@@ -919,12 +944,14 @@ private fun PictureTopicHomeContent(
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = if (isToddler) "Tap a channel to tune in — calm, slow-paced loops." else "Tap a picture topic or browse safe videos below.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (isToddler) {
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "Tap a channel to tune in — calm, slow-paced loops.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 

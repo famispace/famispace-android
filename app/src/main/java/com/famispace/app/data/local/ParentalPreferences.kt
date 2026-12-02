@@ -61,6 +61,7 @@ class ParentalPreferences(context: Context) {
         private const val KEY_QUIET_HOURS_SNOOZE_UNTIL = "quiet_hours_snooze_until"
         private const val KEY_EPISODE_LIMIT_PER_SESSION = "episode_limit_per_session"
         private const val KEY_SESSION_EPISODES_WATCHED = "session_episodes_watched"
+        private const val KEY_CREATOR_UPSELL_DISMISSED = "creator_upsell_dismissed"
 
         val DEFAULT_TODDLER_TOPICS = listOf(
             "Music & Rhymes",
@@ -81,6 +82,10 @@ class ParentalPreferences(context: Context) {
     var contentLanguage: String
         get() = prefs.getString(KEY_CONTENT_LANGUAGE, "all") ?: "all"
         set(value) = prefs.edit().putString(KEY_CONTENT_LANGUAGE, value.lowercase()).apply()
+
+    var creatorUpsellDismissed: Boolean
+        get() = prefs.getBoolean(KEY_CREATOR_UPSELL_DISMISSED, false)
+        set(value) = prefs.edit().putBoolean(KEY_CREATOR_UPSELL_DISMISSED, value).apply()
 
     var cultureMode: String
         get() = prefs.getString(KEY_CULTURE_MODE, "GLOBAL") ?: "GLOBAL"
