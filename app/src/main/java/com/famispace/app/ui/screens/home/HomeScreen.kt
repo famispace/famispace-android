@@ -894,6 +894,11 @@ private fun PictureTopicHomeContent(
     onParentLockClick: () -> Unit = {}
 ) {
     val selectedCat = state.selectedCategory
+    var selectedToddlerPlaylistId by remember { mutableStateOf<String?>(null) }
+    val selectedToddlerPlaylist = remember(isToddler, selectedToddlerPlaylistId, state.toddlerPlaylists) {
+        if (!isToddler || selectedToddlerPlaylistId == null) null
+        else state.toddlerPlaylists.firstOrNull { (it.id ?: it.topic) == selectedToddlerPlaylistId }
+    }
     val tileColors = listOf(PinkPrimary, CyanAccent, MintSuccess, YellowWarning, BlueSecondary)
     val filteredFeedVideos = remember(allVideos, selectedFeedCategory) {
         val base = if (selectedFeedCategory == null) allVideos else allVideos.filter { it.matchesCategory(selectedFeedCategory) }
@@ -946,6 +951,7 @@ private fun PictureTopicHomeContent(
                 }
             }
 
+            if (!isToddler || selectedToddlerPlaylist == null) {
             item {
                 Column(
                     modifier = Modifier
@@ -961,12 +967,13 @@ private fun PictureTopicHomeContent(
                     if (isToddler) {
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = "Tap a playlist to watch — calm, slow-paced loops.",
+                            text = "Tap a playlist to see its videos.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
+            }
             }
 
             if (isToddler && isToddlerCoolingDown) {
@@ -1003,7 +1010,68 @@ private fun PictureTopicHomeContent(
                 }
             }
 
-            if (isToddler) {
+            if (isToddler && selectedToddlerPlaylist != null) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            OutlinedButton(
+                                onClick = { selectedToddlerPlaylistId = null },
+                                shape = RoundedCornerShape(99.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text("← Back", fontWeight = FontWeight.Bold)
+                            }
+                            Text(
+                                text = selectedToddlerPlaylist.displayTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (!isToddlerCoolingDown && selectedToddlerPlaylist.videos.isNotEmpty()) {
+                            Button(
+                                onClick = {
+                                    onToddlerChannelClick(selectedToddlerPlaylist.id ?: selectedToddlerPlaylist.topic)
+                                },
+                                shape = RoundedCornerShape(99.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text("▶ Play Loop", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+                if (selectedToddlerPlaylist.videos.isEmpty()) {
+                    item {
+                        Text(
+                            text = "No videos in this playlist yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 24.dp)
+                        )
+                    }
+                } else {
+                    items(selectedToddlerPlaylist.videos, key = { "tod_pl_vid_${it.id}" }) { video ->
+                        VideoCard(
+                            video = video,
+                            onClick = { onVideoClick(video.id) },
+                            isFavorite = video.id in favoriteIds,
+                            onChannelClick = onChannelClick
+                        )
+                    }
+                }
+            } else if (isToddler) {
                 val plRows = state.toddlerPlaylists.chunked(2)
                 if (plRows.isEmpty() && !state.isLoading) {
                     item {
@@ -1032,7 +1100,7 @@ private fun PictureTopicHomeContent(
                                         color = accent.copy(alpha = 0.65f),
                                         shape = RoundedCornerShape(22.dp)
                                     )
-                                    .clickable { onToddlerChannelClick(pl.id ?: pl.topic) }
+                                    .clickable { selectedToddlerPlaylistId = pl.id ?: pl.topic }
                             ) {
                                 AsyncImage(
                                     model = coverImg,
