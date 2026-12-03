@@ -131,7 +131,7 @@ fun ParentDashboardScreen(
         AddChildAccountView(
             repository = repository,
             onBack = { isAddingChild = false },
-            onSubmit = { name, ageRating, birthday, religion, curatedPlaylistIds, onDone ->
+            onSubmit = { name, ageRating, birthday, religion, curatedPlaylistIds, curatedChannelIds, onDone ->
                 scope.launch {
                     val res = repository.registerParentChild(
                         email = null,
@@ -140,13 +140,14 @@ fun ParentDashboardScreen(
                         ageRating = ageRating,
                         birthday = birthday,
                         religion = religion,
-                        curatedPlaylistIds = curatedPlaylistIds
+                        curatedPlaylistIds = curatedPlaylistIds,
+                        curatedChannelIds = curatedChannelIds
                     )
                     res.onSuccess { newChild ->
                         children = listOf(newChild) + children
                         prefs.saveCachedChildren(children)
                         isAddingChild = false
-                        if (curatedPlaylistIds.isEmpty()) {
+                        if (curatedPlaylistIds.isEmpty() && curatedChannelIds.isEmpty()) {
                             childForCuration = newChild
                         }
                         Toast.makeText(context, "Child profile created!", Toast.LENGTH_SHORT).show()
@@ -165,9 +166,10 @@ fun ParentDashboardScreen(
         CurateChildVideosView(
             child = target,
             repository = repository,
-            onChildUpdated = { plIds, vidIds ->
+            onChildUpdated = { plIds, chIds, vidIds ->
                 val updatedChild = target.copy(
                     curatedPlaylistIds = plIds,
+                    curatedChannelIds = chIds,
                     curatedVideoIds = vidIds
                 )
                 childForCuration = updatedChild
@@ -1473,6 +1475,7 @@ private fun AddChildAccountView(
         birthday: String?,
         religion: String?,
         curatedPlaylistIds: List<String>,
+        curatedChannelIds: List<String>,
         onDone: (String?) -> Unit
     ) -> Unit
 ) {
@@ -1486,9 +1489,50 @@ private fun AddChildAccountView(
     var showDatePicker by remember { mutableStateOf(false) }
     var starterPlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
     var selectedPlaylistIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var previewingStarterPlaylist by remember { mutableStateOf<Playlist?>(null) }
+    var starterChannels by remember { mutableStateOf<List<Channel>>(emptyList()) }
+    var selectedChannelIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var previewingStarterChannel by remember { mutableStateOf<Channel?>(null) }
 
     LaunchedEffect(Unit) {
         repository.getPlaylists().onSuccess { starterPlaylists = it }
+        repository.getChannels().onSuccess { list ->
+            starterChannels = list.filter { it.videoCount > 0 || it.videoIds.isNotEmpty() }
+        }
+    }
+
+    previewingStarterChannel?.let { previewCh ->
+        val isSelected = selectedChannelIds.contains(previewCh.id)
+        ChannelPreviewDialog(
+            channel = previewCh,
+            repository = repository,
+            isSubscribed = isSelected,
+            onToggleChannel = {
+                selectedChannelIds = if (isSelected) {
+                    selectedChannelIds - previewCh.id
+                } else {
+                    selectedChannelIds + previewCh.id
+                }
+            },
+            onDismiss = { previewingStarterChannel = null }
+        )
+    }
+
+    previewingStarterPlaylist?.let { previewPl ->
+        val isSelected = selectedPlaylistIds.contains(previewPl.id)
+        PlaylistPreviewDialog(
+            playlist = previewPl,
+            repository = repository,
+            isAdded = isSelected,
+            onTogglePlaylist = {
+                selectedPlaylistIds = if (isSelected) {
+                    selectedPlaylistIds - previewPl.id
+                } else {
+                    selectedPlaylistIds + previewPl.id
+                }
+            },
+            onDismiss = { previewingStarterPlaylist = null }
+        )
     }
 
     val ageOptions = listOf(
@@ -1823,6 +1867,84 @@ private fun AddChildAccountView(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+                                TextButton(onClick = { previewingStarterPlaylist = pl }) {
+                                    Text("Preview", fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (starterChannels.isNotEmpty()) {
+                val sortedChannels = starterChannels.sortedWith(
+                    compareBy<Channel> {
+                        val r = it.ageRating ?: "ALL"
+                        if (r == ageRating) 0 else if (r == "ALL") 1 else 2
+                    }
+                )
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Optional Starter Channels",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Subscribe your child to curated channels. When new videos are added to a channel, subscribers receive them automatically.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        sortedChannels.forEach { ch ->
+                            val isSelected = selectedChannelIds.contains(ch.id)
+                            val count = if (ch.videoCount > 0) ch.videoCount else ch.videoIds.size
+                            val chAge = ch.ageRating ?: "ALL"
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        selectedChannelIds = if (isSelected) {
+                                            selectedChannelIds - ch.id
+                                        } else {
+                                            selectedChannelIds + ch.id
+                                        }
+                                    }
+                                    .padding(vertical = 4.dp, horizontal = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = isSelected,
+                                    onCheckedChange = { checked ->
+                                        selectedChannelIds = if (checked) {
+                                            selectedChannelIds + ch.id
+                                        } else {
+                                            selectedChannelIds - ch.id
+                                        }
+                                    }
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = ch.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "$count videos • ${chAge.replace('_', ' ')}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                TextButton(onClick = { previewingStarterChannel = ch }) {
+                                    Text("Preview", fontSize = 12.sp)
+                                }
                             }
                         }
                     }
@@ -1870,7 +1992,8 @@ private fun AddChildAccountView(
                             ageRating,
                             birthday.trim().ifBlank { null },
                             religion,
-                            selectedPlaylistIds.toList()
+                            selectedPlaylistIds.toList(),
+                            selectedChannelIds.toList()
                         ) { err ->
                             isSaving = false
                             if (err != null) errorMsg = err
@@ -2990,7 +3113,7 @@ private fun ChildActivityHistoryView(
 private fun CurateChildVideosView(
     child: ParentChildDto,
     repository: FamiSpaceRepository,
-    onChildUpdated: (curatedPlaylistIds: List<String>, curatedVideoIds: List<String>) -> Unit,
+    onChildUpdated: (curatedPlaylistIds: List<String>, curatedChannelIds: List<String>, curatedVideoIds: List<String>) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -3006,6 +3129,9 @@ private fun CurateChildVideosView(
     var catalogQuery by remember { mutableStateOf("") }
     var catalogResults by remember { mutableStateOf<List<Video>>(emptyList()) }
     var isSearchingCatalog by remember { mutableStateOf(false) }
+    var previewingPlaylist by remember { mutableStateOf<Playlist?>(null) }
+    var previewingChannel by remember { mutableStateOf<Channel?>(null) }
+    var previewingVideo by remember { mutableStateOf<Video?>(null) }
 
     fun reloadCuration(notifyParent: Boolean = false) {
         scope.launch {
@@ -3015,7 +3141,7 @@ private fun CurateChildVideosView(
                 .onSuccess { data ->
                     curationData = data
                     if (notifyParent) {
-                        onChildUpdated(data.curatedPlaylistIds, data.curatedVideoIds)
+                        onChildUpdated(data.curatedPlaylistIds, data.curatedChannelIds, data.curatedVideoIds)
                     }
                 }
                 .onFailure { err ->
@@ -3075,6 +3201,7 @@ private fun CurateChildVideosView(
 
         val data = curationData
         val curatedPlaylistSet = data?.curatedPlaylistIds?.toSet().orEmpty()
+        val curatedChannelSet = data?.curatedChannelIds?.toSet().orEmpty()
         val curatedVideoSet = data?.curatedVideoIds?.toSet().orEmpty()
         val totalVideos = data?.totalCuratedVideos ?: 0
 
@@ -3105,9 +3232,9 @@ private fun CurateChildVideosView(
                         )
                         Text(
                             text = if (totalVideos == 0) {
-                                "Choose one or more playlists curated by Team FamiSpace below, or paste a YouTube/video link or pick from our safe catalog."
+                                "Choose playlists or channels below, or paste a YouTube/video link or pick from our safe catalog."
                             } else {
-                                "${curatedPlaylistSet.size} playlist(s) • ${curatedVideoSet.size} individually added video(s)"
+                                "${curatedPlaylistSet.size} playlist(s) • ${curatedChannelSet.size} channel(s) • ${curatedVideoSet.size} individual video(s)"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
@@ -3314,6 +3441,9 @@ private fun CurateChildVideosView(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
+                                    TextButton(onClick = { previewingVideo = vid }) {
+                                        Text("Watch", fontSize = 12.sp)
+                                    }
                                     TextButton(
                                         onClick = {
                                             isBusy = true
@@ -3364,7 +3494,8 @@ private fun CurateChildVideosView(
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = if (isSelected) GreenSuccess.copy(alpha = 0.09f) else MaterialTheme.colorScheme.surface
-                    )
+                    ),
+                    modifier = Modifier.clickable { previewingPlaylist = pl }
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
@@ -3384,7 +3515,14 @@ private fun CurateChildVideosView(
                                     color = BlueSecondary
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            OutlinedButton(
+                                onClick = { previewingPlaylist = pl },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text("Preview", fontSize = 12.sp)
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
                             if (isSelected) {
                                 OutlinedButton(
                                     onClick = {
@@ -3436,6 +3574,731 @@ private fun CurateChildVideosView(
                         }
                     }
                 }
+            }
+
+            val recommendedChannels = (data?.recommendedChannels.orEmpty()).sortedWith(
+                compareBy<Channel>(
+                    { if (curatedChannelSet.contains(it.id)) 0 else 1 },
+                    {
+                        val r = it.ageRating ?: "ALL"
+                        if (r == (data?.childAgeRating ?: child.ageRating)) 0 else if (r == "ALL") 1 else 2
+                    }
+                )
+            )
+            if (recommendedChannels.isNotEmpty()) {
+                item(key = "recommended_channels_header") {
+                    Column(
+                        modifier = Modifier.padding(top = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Recommended Channels",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Subscribe your child to curated channels; new videos added to a channel appear automatically.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                items(recommendedChannels, key = { "rec_ch_${it.id}" }) { ch ->
+                    val isSub = curatedChannelSet.contains(ch.id)
+                    val chCount = if (ch.videoCount > 0) ch.videoCount else ch.videoIds.size
+                    val chAge = ch.ageRating ?: "ALL"
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isSub) GreenSuccess.copy(alpha = 0.09f) else MaterialTheme.colorScheme.surface
+                        ),
+                        modifier = Modifier.clickable { previewingChannel = ch }
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = ch.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "$chCount videos • ${chAge.replace('_', ' ')}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = BlueSecondary
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                OutlinedButton(
+                                    onClick = { previewingChannel = ch },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text("Preview", fontSize = 12.sp)
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                if (isSub) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            isBusy = true
+                                            scope.launch {
+                                                repository.toggleChildChannel(child.id, ch.id, add = false)
+                                                    .onSuccess { reloadCuration(notifyParent = true) }
+                                                    .onFailure { err -> errorMsg = err.message }
+                                                isBusy = false
+                                            }
+                                        },
+                                        enabled = !isBusy
+                                    ) {
+                                        Text("✓ Subscribed", color = GreenSuccess, fontWeight = FontWeight.Bold)
+                                    }
+                                } else {
+                                    Button(
+                                        onClick = {
+                                            isBusy = true
+                                            scope.launch {
+                                                repository.toggleChildChannel(child.id, ch.id, add = true)
+                                                    .onSuccess { reloadCuration(notifyParent = true) }
+                                                    .onFailure { err -> errorMsg = err.message }
+                                                isBusy = false
+                                            }
+                                        },
+                                        enabled = !isBusy,
+                                        colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                                    ) {
+                                        Text("+ Subscribe", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            if (ch.description.isNotBlank()) {
+                                Text(
+                                    text = ch.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    previewingChannel?.let { ch ->
+        val isSub = curationData?.curatedChannelIds?.contains(ch.id) == true
+        ChannelPreviewDialog(
+            channel = ch,
+            repository = repository,
+            isSubscribed = isSub,
+            onToggleChannel = {
+                isBusy = true
+                scope.launch {
+                    repository.toggleChildChannel(child.id, ch.id, add = !isSub)
+                        .onSuccess { reloadCuration(notifyParent = true) }
+                        .onFailure { err -> errorMsg = err.message }
+                    isBusy = false
+                }
+            },
+            onDismiss = { previewingChannel = null }
+        )
+    }
+
+    previewingPlaylist?.let { pl ->
+        val isAdded = curationData?.curatedPlaylistIds?.contains(pl.id) == true
+        PlaylistPreviewDialog(
+            playlist = pl,
+            repository = repository,
+            isAdded = isAdded,
+            onTogglePlaylist = {
+                isBusy = true
+                scope.launch {
+                    repository.toggleChildPlaylist(child.id, pl.id, add = !isAdded)
+                        .onSuccess { reloadCuration(notifyParent = true) }
+                        .onFailure { err -> errorMsg = err.message }
+                    isBusy = false
+                }
+            },
+            onDismiss = { previewingPlaylist = null }
+        )
+    }
+
+    previewingVideo?.let { vid ->
+        VideoPreviewDialog(
+            video = vid,
+            onDismiss = { previewingVideo = null }
+        )
+    }
+}
+
+@Composable
+private fun ChannelPreviewDialog(
+    channel: Channel,
+    repository: FamiSpaceRepository,
+    isSubscribed: Boolean? = null,
+    onToggleChannel: (() -> Unit)? = null,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var isLoading by remember { mutableStateOf(true) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var videos by remember { mutableStateOf<List<Video>>(emptyList()) }
+    var activeVideo by remember { mutableStateOf<Video?>(null) }
+
+    LaunchedEffect(channel.id) {
+        isLoading = true
+        errorMsg = null
+        repository.getChannelDetail(channel.id)
+            .onSuccess { detail -> videos = detail.videos }
+            .onFailure { err -> errorMsg = err.message ?: "Unable to load channel videos" }
+        isLoading = false
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 620.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = channel.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${if (videos.isNotEmpty()) videos.size else channel.videoCount} videos • ${(channel.ageRating ?: "ALL").replace('_', ' ')}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BlueSecondary
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                if (channel.description.isNotBlank()) {
+                    Text(
+                        text = channel.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                activeVideo?.let { playing ->
+                    val ytId = playing.youtubeVideoId?.takeIf { it.isNotBlank() } ?: run {
+                        "vi/([^/]+)".toRegex().find(playing.thumbnailUrl)?.groupValues?.getOrNull(1)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (!ytId.isNullOrBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(190.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.Black)
+                            ) {
+                                YouTubeIFramePlayer(
+                                    videoId = ytId,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(playing.sourceUrl)))
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Open Video in Browser")
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = playing.title,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { activeVideo = null }) {
+                                Text("Hide Player", fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                ) {
+                    when {
+                        isLoading -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(color = PinkPrimary, modifier = Modifier.size(28.dp))
+                            }
+                        }
+                        errorMsg != null -> {
+                            Text(
+                                text = errorMsg!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PinkLight,
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        }
+                        videos.isEmpty() -> {
+                            Text(
+                                text = "No approved videos in this channel yet.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        }
+                        else -> {
+                            LazyColumn(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.heightIn(max = 280.dp)
+                            ) {
+                                items(videos, key = { it.id }) { vid ->
+                                    val isPlayingThis = activeVideo?.id == vid.id
+                                    val mins = vid.duration / 60
+                                    val secs = vid.duration % 60
+                                    val durLabel = if (vid.duration > 0) "${mins}:${secs.toString().padStart(2, '0')}" else ""
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(
+                                                if (isPlayingThis) PinkPrimary.copy(alpha = 0.12f)
+                                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                                            )
+                                            .clickable { activeVideo = vid }
+                                            .padding(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        if (vid.thumbnailUrl.isNotBlank()) {
+                                            AsyncImage(
+                                                model = vid.thumbnailUrl,
+                                                contentDescription = vid.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .width(72.dp)
+                                                    .height(44.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = vid.title,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = listOfNotNull(
+                                                    vid.channelTitle.takeIf { it.isNotBlank() },
+                                                    durLabel.takeIf { it.isNotBlank() }
+                                                ).joinToString(" • "),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Text(
+                                            text = if (isPlayingThis) "Playing" else "▶ Watch",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isPlayingThis) GreenSuccess else PinkPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (onToggleChannel != null && isSubscribed != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = onDismiss) {
+                            Text("Close")
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        if (isSubscribed) {
+                            OutlinedButton(onClick = onToggleChannel) {
+                                Text("✓ Subscribed (Remove)", color = GreenSuccess, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            Button(
+                                onClick = onToggleChannel,
+                                colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                            ) {
+                                Text("+ Subscribe Child", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistPreviewDialog(
+    playlist: Playlist,
+    repository: FamiSpaceRepository,
+    isAdded: Boolean? = null,
+    onTogglePlaylist: (() -> Unit)? = null,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var isLoading by remember { mutableStateOf(true) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var videos by remember { mutableStateOf<List<Video>>(emptyList()) }
+    var activeVideo by remember { mutableStateOf<Video?>(null) }
+
+    LaunchedEffect(playlist.id) {
+        isLoading = true
+        errorMsg = null
+        repository.getPlaylistDetail(playlist.id)
+            .onSuccess { detail ->
+                videos = detail.videos
+            }
+            .onFailure { err ->
+                errorMsg = err.message ?: "Unable to load playlist videos"
+            }
+        isLoading = false
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 620.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = playlist.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${if (videos.isNotEmpty()) videos.size else playlist.videoCount} videos • ${playlist.ageRating.replace('_', ' ')}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BlueSecondary
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                if (playlist.description.isNotBlank()) {
+                    Text(
+                        text = playlist.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                activeVideo?.let { playing ->
+                    val ytId = playing.youtubeVideoId?.takeIf { it.isNotBlank() } ?: run {
+                        "vi/([^/]+)".toRegex().find(playing.thumbnailUrl)?.groupValues?.getOrNull(1)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (!ytId.isNullOrBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(190.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.Black)
+                            ) {
+                                YouTubeIFramePlayer(
+                                    videoId = ytId,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(playing.sourceUrl)))
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Open Video in Browser")
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = playing.title,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { activeVideo = null }) {
+                                Text("Hide Player", fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                ) {
+                    when {
+                        isLoading -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(color = PinkPrimary, modifier = Modifier.size(28.dp))
+                            }
+                        }
+                        errorMsg != null -> {
+                            Text(
+                                text = errorMsg!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PinkLight,
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        }
+                        videos.isEmpty() -> {
+                            Text(
+                                text = "No approved videos in this playlist yet.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        }
+                        else -> {
+                            LazyColumn(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.heightIn(max = 280.dp)
+                            ) {
+                                items(videos, key = { it.id }) { vid ->
+                                    val isPlayingThis = activeVideo?.id == vid.id
+                                    val mins = vid.duration / 60
+                                    val secs = vid.duration % 60
+                                    val durLabel = if (vid.duration > 0) "${mins}:${secs.toString().padStart(2, '0')}" else ""
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(
+                                                if (isPlayingThis) PinkPrimary.copy(alpha = 0.12f)
+                                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                                            )
+                                            .clickable { activeVideo = vid }
+                                            .padding(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        if (vid.thumbnailUrl.isNotBlank()) {
+                                            AsyncImage(
+                                                model = vid.thumbnailUrl,
+                                                contentDescription = vid.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .width(72.dp)
+                                                    .height(44.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = vid.title,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = listOfNotNull(
+                                                    vid.channelTitle.takeIf { it.isNotBlank() },
+                                                    durLabel.takeIf { it.isNotBlank() }
+                                                ).joinToString(" • "),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Text(
+                                            text = if (isPlayingThis) "Playing" else "▶ Watch",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isPlayingThis) GreenSuccess else PinkPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (onTogglePlaylist != null && isAdded != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = onDismiss) {
+                            Text("Close")
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        if (isAdded) {
+                            OutlinedButton(onClick = onTogglePlaylist) {
+                                Text("✓ Added (Remove)", color = GreenSuccess, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            Button(
+                                onClick = onTogglePlaylist,
+                                colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                            ) {
+                                Text("+ Add to Child", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoPreviewDialog(
+    video: Video,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val ytId = video.youtubeVideoId?.takeIf { it.isNotBlank() } ?: run {
+        "vi/([^/]+)".toRegex().find(video.thumbnailUrl)?.groupValues?.getOrNull(1)
+    }
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = video.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
+                    }
+                }
+                if (!ytId.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(200.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.Black)
+                    ) {
+                        YouTubeIFramePlayer(
+                            videoId = ytId,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(video.sourceUrl)))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Open Video in Browser")
+                    }
+                }
+                Text(
+                    text = "${video.channelTitle.ifBlank { "FamiSpace" }} • ${video.category}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

@@ -98,7 +98,7 @@ interface FamiSpaceApiService {
     @GET("playlists/{id}")
     suspend fun getPlaylistDetail(
         @Path("id") id: String
-    ): ApiResponse<Map<String, Any>>
+    ): ApiResponse<PlaylistDetailDto>
 
     @GET("config")
     suspend fun getAppConfig(): ApiResponse<AppConfig>
@@ -250,6 +250,18 @@ interface FamiSpaceApiService {
         @Path("childId") childId: String,
         @Path("playlistId") playlistId: String
     ): Response<ApiResponse<ChildPlaylistMutationDto>>
+
+    @POST("parent/children/{childId}/channels/{channelId}")
+    suspend fun addChildChannel(
+        @Path("childId") childId: String,
+        @Path("channelId") channelId: String
+    ): Response<ApiResponse<ChildChannelMutationDto>>
+
+    @DELETE("parent/children/{childId}/channels/{channelId}")
+    suspend fun removeChildChannel(
+        @Path("childId") childId: String,
+        @Path("channelId") channelId: String
+    ): Response<ApiResponse<ChildChannelMutationDto>>
 
     @POST("parent/children/{childId}/videos")
     suspend fun addChildVideo(

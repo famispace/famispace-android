@@ -1068,7 +1068,8 @@ class FamiSpaceRepository(
         ageRating: String,
         birthday: String? = null,
         religion: String? = null,
-        curatedPlaylistIds: List<String> = emptyList()
+        curatedPlaylistIds: List<String> = emptyList(),
+        curatedChannelIds: List<String> = emptyList()
     ): Result<ParentChildDto> {
         return try {
             val cleanEmail = email?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
@@ -1081,7 +1082,8 @@ class FamiSpaceRepository(
                     birthday = birthday?.trim()?.takeIf { it.isNotEmpty() },
                     ageRating = ageRating,
                     religion = religion?.trim()?.takeIf { it.isNotEmpty() && it != "NONE" },
-                    curatedPlaylistIds = curatedPlaylistIds
+                    curatedPlaylistIds = curatedPlaylistIds,
+                    curatedChannelIds = curatedChannelIds
                 )
             )
             val body = response.body()
@@ -1106,6 +1108,19 @@ class FamiSpaceRepository(
             val res = api.deleteParentChild(childId)
             if (res.success) Result.success(true)
             else Result.failure(Exception(res.message ?: "Failed to remove child"))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getPlaylistDetail(playlistId: String): Result<PlaylistDetailDto> {
+        return try {
+            val res = api.getPlaylistDetail(playlistId)
+            if (res.success && res.data != null) {
+                Result.success(res.data)
+            } else {
+                Result.failure(Exception(res.message ?: "Failed to load playlist"))
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -1141,6 +1156,28 @@ class FamiSpaceRepository(
                 Result.success(body.data)
             } else {
                 Result.failure(Exception(body?.message ?: "Failed to update playlist"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleChildChannel(
+        childId: String,
+        channelId: String,
+        add: Boolean
+    ): Result<ChildChannelMutationDto> {
+        return try {
+            val response = if (add) {
+                api.addChildChannel(childId, channelId)
+            } else {
+                api.removeChildChannel(childId, channelId)
+            }
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && body.data != null) {
+                Result.success(body.data)
+            } else {
+                Result.failure(Exception(body?.message ?: "Failed to update channel subscription"))
             }
         } catch (e: Exception) {
             Result.failure(e)

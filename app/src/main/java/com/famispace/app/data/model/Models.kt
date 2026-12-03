@@ -450,6 +450,7 @@ data class ParentChildDto(
     @SerializedName("quietHoursEnd") val quietHoursEnd: String = "07:00",
     @SerializedName("episodeLimitPerSession") val episodeLimitPerSession: Int = 0,
     @SerializedName("curatedPlaylistIds") val curatedPlaylistIds: List<String> = emptyList(),
+    @SerializedName("curatedChannelIds") val curatedChannelIds: List<String> = emptyList(),
     @SerializedName("curatedVideoIds") val curatedVideoIds: List<String> = emptyList(),
     @SerializedName("overrides") val overrides: Map<String, Any?> = emptyMap(),
     @SerializedName("isPasswordless") val isPasswordless: Boolean = false,
@@ -575,23 +576,36 @@ data class RegisterChildRequest(
     @SerializedName("birthday") val birthday: String? = null,
     @SerializedName("ageRating") val ageRating: String = "ALL",
     @SerializedName("religion") val religion: String? = null,
-    @SerializedName("curatedPlaylistIds") val curatedPlaylistIds: List<String> = emptyList()
+    @SerializedName("curatedPlaylistIds") val curatedPlaylistIds: List<String> = emptyList(),
+    @SerializedName("curatedChannelIds") val curatedChannelIds: List<String> = emptyList()
 )
 
 data class ChildCurationDataDto(
     @SerializedName("childId") val childId: String = "",
     @SerializedName("childAgeRating") val childAgeRating: String = "ALL",
     @SerializedName("curatedPlaylistIds") val curatedPlaylistIds: List<String> = emptyList(),
+    @SerializedName("curatedChannelIds") val curatedChannelIds: List<String> = emptyList(),
     @SerializedName("curatedVideoIds") val curatedVideoIds: List<String> = emptyList(),
     @SerializedName("totalCuratedVideos") val totalCuratedVideos: Int = 0,
     @SerializedName("recommendedPlaylists") val recommendedPlaylists: List<Playlist> = emptyList(),
     @SerializedName("parentPlaylists") val parentPlaylists: List<Playlist> = emptyList(),
+    @SerializedName("recommendedChannels") val recommendedChannels: List<Channel> = emptyList(),
     @SerializedName("addedVideos") val addedVideos: List<Video> = emptyList()
 )
 
 data class ChildPlaylistMutationDto(
     @SerializedName("childId") val childId: String = "",
     @SerializedName("curatedPlaylistIds") val curatedPlaylistIds: List<String> = emptyList()
+)
+
+data class ChildChannelMutationDto(
+    @SerializedName("childId") val childId: String = "",
+    @SerializedName("curatedChannelIds") val curatedChannelIds: List<String> = emptyList()
+)
+
+data class PlaylistDetailDto(
+    @SerializedName("playlist") val playlist: Playlist,
+    @SerializedName("videos") val videos: List<Video> = emptyList()
 )
 
 data class AddChildVideoRequest(
