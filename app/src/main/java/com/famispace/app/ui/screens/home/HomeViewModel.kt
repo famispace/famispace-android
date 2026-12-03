@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.famispace.app.data.model.Category
 import com.famispace.app.data.model.HomeShelfVideoDto
+import com.famispace.app.data.model.ToddlerTvChannelLoopDto
 import com.famispace.app.data.model.Video
 import com.famispace.app.data.model.YouTubeSearchResult
 import com.famispace.app.data.model.sortedCalmFresh
@@ -21,6 +22,7 @@ data class HomeUiState(
     val isLoadingTopicVideos: Boolean = false,
     val isLoadingShelves: Boolean = false,
     val categories: List<Category> = emptyList(),
+    val toddlerPlaylists: List<ToddlerTvChannelLoopDto> = emptyList(),
     val selectedCategory: String? = null,
     val videos: List<Video> = emptyList(),
     val allVideos: List<Video> = emptyList(),
@@ -99,10 +101,17 @@ class HomeViewModel(
             }
 
             val remaining = repository.getPreferences().getRemainingMinutes()
+            val ageFilter = repository.getPreferences().selectedAgeFilter
+            val isToddlerProfile = ageFilter == "TODDLER"
+            val toddlerPlaylists = if (isToddlerProfile) {
+                repository.getToddlerTv().getOrNull()?.channels.orEmpty()
+            } else {
+                emptyList()
+            }
             val categoriesResult = repository.getCategories()
             val categories = categoriesResult.getOrDefault(emptyList())
                 .filter { it.name != "All Videos" }
-            val allVideosResult = repository.getVideos(ageRating = repository.getPreferences().selectedAgeFilter)
+            val allVideosResult = repository.getVideos(ageRating = ageFilter)
             val curState = _uiState.value
             val activeSeed = curState.dailySeed.ifBlank { defaultDailySeed() }
             val activeWatched = mergeWatchedKeys(curState.watchedKeys)
@@ -110,10 +119,11 @@ class HomeViewModel(
             val localHist = repository.getHistoryVideos().getOrDefault(emptyList())
             val continueWatching = localHist.take(8)
 
-            if (categoriesResult.isSuccess || categories.isNotEmpty() || allVideos.isNotEmpty()) {
+            if (categoriesResult.isSuccess || categories.isNotEmpty() || allVideos.isNotEmpty() || isToddlerProfile) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     categories = categories,
+                    toddlerPlaylists = toddlerPlaylists,
                     allVideos = allVideos,
                     continueWatchingVideos = continueWatching,
                     watchedKeys = activeWatched,

@@ -953,7 +953,7 @@ private fun PictureTopicHomeContent(
                         .padding(bottom = 4.dp)
                 ) {
                     Text(
-                        text = if (isToddler) "Toddler TV Channels 📺" else "Pick a Topic",
+                        text = if (isToddler) "Toddler Playlists 📺" else "Pick a Topic",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onBackground
@@ -961,7 +961,7 @@ private fun PictureTopicHomeContent(
                     if (isToddler) {
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = "Tap a channel to tune in — calm, slow-paced loops.",
+                            text = "Tap a playlist to watch — calm, slow-paced loops.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1003,6 +1003,88 @@ private fun PictureTopicHomeContent(
                 }
             }
 
+            if (isToddler) {
+                val plRows = state.toddlerPlaylists.chunked(2)
+                if (plRows.isEmpty() && !state.isLoading) {
+                    item {
+                        EmptyCuratedFeedCard(onParentLockClick = onParentLockClick)
+                    }
+                }
+                items(plRows.size) { rowIndex ->
+                    val pair = plRows[rowIndex]
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        pair.forEachIndexed { colIndex, pl ->
+                            val accent = tileColors[(rowIndex * 2 + colIndex) % tileColors.size]
+                            val coverImg: Any? = pl.thumbnailUrl?.takeIf { it.isNotBlank() }
+                                ?: pl.videos.firstOrNull()?.thumbnailUrl?.takeIf { it.isNotBlank() }
+                                ?: topicImageForCategory(pl.displayTitle, state.allVideos, true)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(154.dp)
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = accent.copy(alpha = 0.65f),
+                                        shape = RoundedCornerShape(22.dp)
+                                    )
+                                    .clickable { onToddlerChannelClick(pl.id ?: pl.topic) }
+                            ) {
+                                AsyncImage(
+                                    model = coverImg,
+                                    contentDescription = pl.displayTitle,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.Black.copy(alpha = 0.0f),
+                                                    Color.Black.copy(alpha = 0.14f),
+                                                    Color.Black.copy(alpha = 0.78f)
+                                                )
+                                            )
+                                        )
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(10.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.Black.copy(alpha = 0.55f))
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = pl.emoji.ifBlank { "📺" },
+                                        fontSize = 22.sp
+                                    )
+                                }
+                                Text(
+                                    text = pl.displayTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(12.dp)
+                                )
+                            }
+                        }
+                        if (pair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            } else {
             val rows = categories.chunked(2)
             if (rows.isEmpty() && !state.isLoading && allVideos.isEmpty() && state.parentApprovedVideos.isEmpty() && state.trustedChannelVideos.isEmpty()) {
                 item {
@@ -1095,6 +1177,7 @@ private fun PictureTopicHomeContent(
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }
+            }
             }
 
             if (!isToddler && allVideos.isNotEmpty()) {

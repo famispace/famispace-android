@@ -146,11 +146,21 @@ fun ToddlerTvPlayerScreen(
 
         val remote = repository.getToddlerTv().getOrNull()
         val matched = remote?.channels?.firstOrNull {
-            it.topic.equals(topic, ignoreCase = true) ||
+            it.id == topic ||
+                it.topic.equals(topic, ignoreCase = true) ||
                 it.displayTitle.equals(topic, ignoreCase = true)
         }
         val resolvedLoop = if (matched != null && matched.videos.isNotEmpty()) {
             matched
+        } else if (remote != null) {
+            ToddlerTvChannelLoopDto(
+                id = topic,
+                topic = topic,
+                displayTitle = matched?.displayTitle ?: topic,
+                emoji = matched?.emoji ?: "📺",
+                thumbnailUrl = matched?.thumbnailUrl,
+                videos = emptyList()
+            )
         } else {
             val fallbackVideos = repository.getVideos(category = topic, ageRating = "TODDLER")
                 .getOrDefault(emptyList())

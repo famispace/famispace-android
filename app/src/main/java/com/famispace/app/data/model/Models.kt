@@ -168,9 +168,11 @@ data class ParentalSettingsDto(
 )
 
 data class ToddlerTvChannelLoopDto(
+    @SerializedName("id") val id: String? = null,
     @SerializedName("topic") val topic: String,
     @SerializedName("displayTitle") val displayTitle: String,
     @SerializedName("emoji") val emoji: String = "📺",
+    @SerializedName("thumbnailUrl") val thumbnailUrl: String? = null,
     @SerializedName("videos") val videos: List<Video> = emptyList(),
     @SerializedName("weekNumber") val weekNumber: Int = 0
 )

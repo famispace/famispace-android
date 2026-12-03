@@ -1893,12 +1893,12 @@ private fun AddChildAccountView(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Optional Starter Channels",
+                            text = "Optional Starter YouTube Channels",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Subscribe your child to curated channels. When new videos are added to a channel, subscribers receive them automatically.",
+                            text = "Subscribe your child to curated YouTube channels (no child Google account needed). New videos added to a channel appear automatically.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1937,7 +1937,7 @@ private fun AddChildAccountView(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = "$count videos • ${chAge.replace('_', ' ')}",
+                                        text = "YouTube Channel • $count videos • ${chAge.replace('_', ' ')}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -3234,7 +3234,7 @@ private fun CurateChildVideosView(
                             text = if (totalVideos == 0) {
                                 "Choose playlists or channels below, or paste a YouTube/video link or pick from our safe catalog."
                             } else {
-                                "${curatedPlaylistSet.size} playlist(s) • ${curatedChannelSet.size} channel(s) • ${curatedVideoSet.size} individual video(s)"
+                                "${curatedPlaylistSet.size} playlist(s) • ${curatedChannelSet.size} YouTube channel(s) • ${curatedVideoSet.size} individual video(s)"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
@@ -3592,12 +3592,12 @@ private fun CurateChildVideosView(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "Recommended Channels",
+                            text = "Recommended YouTube Channels",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Subscribe your child to curated channels; new videos added to a channel appear automatically.",
+                            text = "Subscribe your child to curated YouTube channels (no child Google account needed); new videos added to a channel appear automatically.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3627,7 +3627,7 @@ private fun CurateChildVideosView(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "$chCount videos • ${chAge.replace('_', ' ')}",
+                                        text = "YouTube Channel • $chCount videos • ${chAge.replace('_', ' ')}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = BlueSecondary
                                     )
@@ -3784,7 +3784,7 @@ private fun ChannelPreviewDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${if (videos.isNotEmpty()) videos.size else channel.videoCount} videos • ${(channel.ageRating ?: "ALL").replace('_', ' ')}",
+                            text = "YouTube Channel • ${if (videos.isNotEmpty()) videos.size else channel.videoCount} videos • ${(channel.ageRating ?: "ALL").replace('_', ' ')}",
                             style = MaterialTheme.typography.labelSmall,
                             color = BlueSecondary
                         )
