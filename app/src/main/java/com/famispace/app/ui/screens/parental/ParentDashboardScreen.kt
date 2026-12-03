@@ -39,11 +39,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import com.famispace.app.data.model.ChildCurationDataDto
 import com.famispace.app.data.model.GlobalParentalControlsDto
 import com.famispace.app.data.model.KidActivityHistoryData
 import com.famispace.app.data.model.PairCodeDto
 import com.famispace.app.data.model.ParentChildDto
 import com.famispace.app.data.model.ParentVideoRequestDto
+import com.famispace.app.data.model.Playlist
+import com.famispace.app.data.model.Video
 import com.famispace.app.data.model.WeeklyInsightsDataDto
 import com.famispace.app.data.model.displaySubtitle
 import com.famispace.app.data.repository.FamiSpaceRepository
@@ -83,6 +86,7 @@ fun ParentDashboardScreen(
 
     var isAddingChild by remember { mutableStateOf(onOpenAddChildImmediately) }
     var childToEdit by remember { mutableStateOf<ParentChildDto?>(null) }
+    var childForCuration by remember { mutableStateOf<ParentChildDto?>(null) }
     var childForActivityHistory by remember { mutableStateOf<ParentChildDto?>(null) }
     var childToDelete by remember { mutableStateOf<ParentChildDto?>(null) }
     var busyRequestId by remember { mutableStateOf<String?>(null) }
@@ -125,8 +129,9 @@ fun ParentDashboardScreen(
 
     if (isAddingChild) {
         AddChildAccountView(
+            repository = repository,
             onBack = { isAddingChild = false },
-            onSubmit = { name, ageRating, birthday, religion, onDone ->
+            onSubmit = { name, ageRating, birthday, religion, curatedPlaylistIds, onDone ->
                 scope.launch {
                     val res = repository.registerParentChild(
                         email = null,
@@ -134,12 +139,16 @@ fun ParentDashboardScreen(
                         password = null,
                         ageRating = ageRating,
                         birthday = birthday,
-                        religion = religion
+                        religion = religion,
+                        curatedPlaylistIds = curatedPlaylistIds
                     )
                     res.onSuccess { newChild ->
                         children = listOf(newChild) + children
                         prefs.saveCachedChildren(children)
                         isAddingChild = false
+                        if (curatedPlaylistIds.isEmpty()) {
+                            childForCuration = newChild
+                        }
                         Toast.makeText(context, "Child profile created!", Toast.LENGTH_SHORT).show()
                         onDone(null)
                     }.onFailure { err ->
@@ -147,6 +156,25 @@ fun ParentDashboardScreen(
                     }
                 }
             }
+        )
+        return
+    }
+
+    if (childForCuration != null) {
+        val target = childForCuration!!
+        CurateChildVideosView(
+            child = target,
+            repository = repository,
+            onChildUpdated = { plIds, vidIds ->
+                val updatedChild = target.copy(
+                    curatedPlaylistIds = plIds,
+                    curatedVideoIds = vidIds
+                )
+                childForCuration = updatedChild
+                children = children.map { if (it.id == target.id) updatedChild else it }
+                prefs.saveCachedChildren(children)
+            },
+            onBack = { childForCuration = null }
         )
         return
     }
@@ -387,6 +415,7 @@ fun ParentDashboardScreen(
                             }
                         },
                         onViewHistory = { childForActivityHistory = it },
+                        onCurateVideos = { childForCuration = it },
                         onEditOverrides = { childToEdit = it },
                         onDeleteChild = { childToDelete = it }
                     )
@@ -927,6 +956,7 @@ private fun MyKidsTab(
     onWatchAsChild: (ParentChildDto) -> Unit,
     onPairDevice: (ParentChildDto) -> Unit,
     onViewHistory: (ParentChildDto) -> Unit,
+    onCurateVideos: (ParentChildDto) -> Unit,
     onEditOverrides: (ParentChildDto) -> Unit,
     onDeleteChild: (ParentChildDto) -> Unit
 ) {
@@ -1042,6 +1072,18 @@ private fun MyKidsTab(
                                 color = if (hasOverrides) PinkPrimary else GreenSuccess,
                                 fontWeight = FontWeight.SemiBold
                             )
+                            val plCount = child.curatedPlaylistIds.size
+                            val vidCount = child.curatedVideoIds.size
+                            Text(
+                                text = if (plCount == 0 && vidCount == 0) {
+                                    "No curated videos yet — tap Curate"
+                                } else {
+                                    "Curated: $plCount playlist(s) • $vidCount video(s)"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (plCount == 0 && vidCount == 0) YellowWarning else GreenSuccess,
+                                fontWeight = FontWeight.Medium
+                            )
                         }
                         IconButton(onClick = { onViewHistory(child) }) {
                             Icon(
@@ -1070,11 +1112,21 @@ private fun MyKidsTab(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        OutlinedButton(
+                            onClick = { onCurateVideos(child) },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.PlaylistAdd, contentDescription = null, modifier = Modifier.size(16.dp), tint = PinkPrimary)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Curate", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                         Button(
                             onClick = { onWatchAsChild(child) },
                             enabled = isSwitchingChildId != child.id,
                             colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f)
                         ) {
@@ -1085,13 +1137,13 @@ private fun MyKidsTab(
                         OutlinedButton(
                             onClick = { onPairDevice(child) },
                             enabled = isGeneratingPairCodeForId != child.id,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (isGeneratingPairCodeForId == child.id) "Generating..." else "Pair Device", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(if (isGeneratingPairCodeForId == child.id) "..." else "Pair", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -1413,12 +1465,14 @@ private fun ControlsTab(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddChildAccountView(
+    repository: FamiSpaceRepository,
     onBack: () -> Unit,
     onSubmit: (
         name: String,
         ageRating: String,
         birthday: String?,
         religion: String?,
+        curatedPlaylistIds: List<String>,
         onDone: (String?) -> Unit
     ) -> Unit
 ) {
@@ -1430,6 +1484,12 @@ private fun AddChildAccountView(
     var isSaving by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var starterPlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
+    var selectedPlaylistIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    LaunchedEffect(Unit) {
+        repository.getPlaylists().onSuccess { starterPlaylists = it }
+    }
 
     val ageOptions = listOf(
         "TODDLER" to "Tier 1: Toddler TV (1.5–3)",
@@ -1698,6 +1758,77 @@ private fun AddChildAccountView(
                 }
             }
 
+            if (starterPlaylists.isNotEmpty()) {
+                val sortedPlaylists = starterPlaylists.sortedWith(
+                    compareBy<Playlist>(
+                        { if (it.ageRating == ageRating) 0 else if (it.ageRating == "ALL") 1 else 2 },
+                        { if (it.isRecommended) 0 else 1 }
+                    )
+                )
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Optional Starter Playlists (Team FamiSpace)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Children start with an empty video list unless you select playlists below. You can also add individual videos or playlists afterward.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        sortedPlaylists.forEach { pl ->
+                            val isSelected = selectedPlaylistIds.contains(pl.id)
+                            val count = if (pl.videoCount > 0) pl.videoCount else pl.videoIds.size
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        selectedPlaylistIds = if (isSelected) {
+                                            selectedPlaylistIds - pl.id
+                                        } else {
+                                            selectedPlaylistIds + pl.id
+                                        }
+                                    }
+                                    .padding(vertical = 4.dp, horizontal = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = isSelected,
+                                    onCheckedChange = { checked ->
+                                        selectedPlaylistIds = if (checked) {
+                                            selectedPlaylistIds + pl.id
+                                        } else {
+                                            selectedPlaylistIds - pl.id
+                                        }
+                                    }
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = pl.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "$count videos • ${pl.ageRating.replace('_', ' ')}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             if (errorMsg != null) {
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
@@ -1734,7 +1865,13 @@ private fun AddChildAccountView(
                         }
                         isSaving = true
                         errorMsg = null
-                        onSubmit(name, ageRating, birthday.trim().ifBlank { null }, religion) { err ->
+                        onSubmit(
+                            name,
+                            ageRating,
+                            birthday.trim().ifBlank { null },
+                            religion,
+                            selectedPlaylistIds.toList()
+                        ) { err ->
                             isSaving = false
                             if (err != null) errorMsg = err
                         }
@@ -2844,6 +2981,462 @@ private fun ChildActivityHistoryView(
                         }
                     }
                 }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CurateChildVideosView(
+    child: ParentChildDto,
+    repository: FamiSpaceRepository,
+    onChildUpdated: (curatedPlaylistIds: List<String>, curatedVideoIds: List<String>) -> Unit,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var isLoading by remember { mutableStateOf(true) }
+    var isBusy by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var curationData by remember { mutableStateOf<ChildCurationDataDto?>(null) }
+
+    var urlInput by remember { mutableStateOf("") }
+    var titleInput by remember { mutableStateOf("") }
+    var catalogQuery by remember { mutableStateOf("") }
+    var catalogResults by remember { mutableStateOf<List<Video>>(emptyList()) }
+    var isSearchingCatalog by remember { mutableStateOf(false) }
+
+    fun reloadCuration(notifyParent: Boolean = false) {
+        scope.launch {
+            isLoading = curationData == null
+            errorMsg = null
+            repository.getChildCuration(child.id)
+                .onSuccess { data ->
+                    curationData = data
+                    if (notifyParent) {
+                        onChildUpdated(data.curatedPlaylistIds, data.curatedVideoIds)
+                    }
+                }
+                .onFailure { err ->
+                    errorMsg = err.message ?: "Failed to load curation"
+                }
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(child.id) {
+        reloadCuration()
+    }
+
+    BackHandler(enabled = !isBusy) { onBack() }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = "${child.name} • Curate Videos",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Add videos or choose Team FamiSpace playlists",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack, enabled = !isBusy) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            )
+        }
+    ) { innerPadding ->
+        if (isLoading && curationData == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = PinkPrimary)
+            }
+            return@Scaffold
+        }
+
+        val data = curationData
+        val curatedPlaylistSet = data?.curatedPlaylistIds?.toSet().orEmpty()
+        val curatedVideoSet = data?.curatedVideoIds?.toSet().orEmpty()
+        val totalVideos = data?.totalCuratedVideos ?: 0
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item(key = "curation_summary") {
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (totalVideos == 0) YellowWarning.copy(alpha = 0.14f) else GreenSuccess.copy(alpha = 0.12f)
+                    )
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = if (totalVideos == 0) {
+                                "No curated videos yet for ${child.name}"
+                            } else {
+                                "$totalVideos curated video(s) active"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (totalVideos == 0) YellowWarning else GreenSuccess
+                        )
+                        Text(
+                            text = if (totalVideos == 0) {
+                                "Choose one or more playlists curated by Team FamiSpace below, or paste a YouTube/video link or pick from our safe catalog."
+                            } else {
+                                "${curatedPlaylistSet.size} playlist(s) • ${curatedVideoSet.size} individually added video(s)"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
+            if (errorMsg != null) {
+                item(key = "curation_error") {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = errorMsg!!,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+            }
+
+            item(key = "add_individual_video") {
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Add an Individual Video",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        OutlinedTextField(
+                            value = urlInput,
+                            onValueChange = { urlInput = it },
+                            label = { Text("YouTube or video URL") },
+                            placeholder = { Text("https://youtube.com/watch?v=...") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = titleInput,
+                                onValueChange = { titleInput = it },
+                                label = { Text("Title (optional)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = {
+                                    val trimmedUrl = urlInput.trim()
+                                    if (trimmedUrl.isBlank()) {
+                                        errorMsg = "Please enter a video URL."
+                                        return@Button
+                                    }
+                                    isBusy = true
+                                    errorMsg = null
+                                    scope.launch {
+                                        repository.addChildCuratedVideo(
+                                            childId = child.id,
+                                            url = trimmedUrl,
+                                            title = titleInput.trim().ifBlank { null }
+                                        ).onSuccess {
+                                            urlInput = ""
+                                            titleInput = ""
+                                            Toast.makeText(context, "Video added for ${child.name}", Toast.LENGTH_SHORT).show()
+                                            reloadCuration(notifyParent = true)
+                                        }.onFailure { err ->
+                                            errorMsg = err.message ?: "Failed to add video"
+                                        }
+                                        isBusy = false
+                                    }
+                                },
+                                enabled = !isBusy,
+                                colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                            ) {
+                                Text("Add URL", fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        HorizontalDivider()
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = catalogQuery,
+                                onValueChange = { catalogQuery = it },
+                                label = { Text("Search FamiSpace safe catalog") },
+                                placeholder = { Text("e.g. phonics, animals, origami") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    isSearchingCatalog = true
+                                    scope.launch {
+                                        repository.getVideos(search = catalogQuery.trim())
+                                            .onSuccess { list -> catalogResults = list.take(8) }
+                                            .onFailure { err -> errorMsg = err.message }
+                                        isSearchingCatalog = false
+                                    }
+                                },
+                                enabled = !isSearchingCatalog && !isBusy
+                            ) {
+                                Text(if (isSearchingCatalog) "..." else "Find")
+                            }
+                        }
+
+                        if (catalogResults.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                catalogResults.forEach { vid ->
+                                    val alreadyAdded = curatedVideoSet.contains(vid.id)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                                            .padding(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = vid.title,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${vid.category} • ${vid.duration}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        if (alreadyAdded) {
+                                            Text(
+                                                text = "Added ✓",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = GreenSuccess
+                                            )
+                                        } else {
+                                            TextButton(
+                                                onClick = {
+                                                    isBusy = true
+                                                    scope.launch {
+                                                        repository.addChildCuratedVideo(childId = child.id, videoId = vid.id)
+                                                            .onSuccess { reloadCuration(notifyParent = true) }
+                                                            .onFailure { err -> errorMsg = err.message }
+                                                        isBusy = false
+                                                    }
+                                                },
+                                                enabled = !isBusy
+                                            ) {
+                                                Text("+ Add", fontWeight = FontWeight.Bold, color = PinkPrimary)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        val addedVideos = data?.addedVideos.orEmpty()
+                        if (addedVideos.isNotEmpty()) {
+                            HorizontalDivider()
+                            Text(
+                                text = "Individually Added (${addedVideos.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            addedVideos.forEach { vid ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                                        .padding(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = vid.title,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = vid.category,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            isBusy = true
+                                            scope.launch {
+                                                repository.removeChildCuratedVideo(child.id, vid.id)
+                                                    .onSuccess { reloadCuration(notifyParent = true) }
+                                                    .onFailure { err -> errorMsg = err.message }
+                                                isBusy = false
+                                            }
+                                        },
+                                        enabled = !isBusy
+                                    ) {
+                                        Text("Remove", color = PinkLight, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "recommended_playlists_header") {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Recommended Playlists by Team FamiSpace",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Ready-made playlists already filled with vetted videos.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            val recommended = (data?.recommendedPlaylists.orEmpty()).sortedWith(
+                compareBy<Playlist>(
+                    { if (curatedPlaylistSet.contains(it.id)) 0 else 1 },
+                    { if (it.ageRating == (data?.childAgeRating ?: child.ageRating)) 0 else if (it.ageRating == "ALL") 1 else 2 }
+                )
+            )
+            items(recommended, key = { "rec_${it.id}" }) { pl ->
+                val isSelected = curatedPlaylistSet.contains(pl.id)
+                val count = if (pl.videoCount > 0) pl.videoCount else pl.videoIds.size
+                val previewTitles = pl.previewVideos.take(3).joinToString(" · ") { it.title }
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isSelected) GreenSuccess.copy(alpha = 0.09f) else MaterialTheme.colorScheme.surface
+                    )
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = pl.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "$count videos • ${pl.ageRating.replace('_', ' ')}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BlueSecondary
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            if (isSelected) {
+                                OutlinedButton(
+                                    onClick = {
+                                        isBusy = true
+                                        scope.launch {
+                                            repository.toggleChildPlaylist(child.id, pl.id, add = false)
+                                                .onSuccess { reloadCuration(notifyParent = true) }
+                                                .onFailure { err -> errorMsg = err.message }
+                                            isBusy = false
+                                        }
+                                    },
+                                    enabled = !isBusy
+                                ) {
+                                    Text("✓ Added", color = GreenSuccess, fontWeight = FontWeight.Bold)
+                                }
+                            } else {
+                                Button(
+                                    onClick = {
+                                        isBusy = true
+                                        scope.launch {
+                                            repository.toggleChildPlaylist(child.id, pl.id, add = true)
+                                                .onSuccess { reloadCuration(notifyParent = true) }
+                                                .onFailure { err -> errorMsg = err.message }
+                                            isBusy = false
+                                        }
+                                    },
+                                    enabled = !isBusy,
+                                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                                ) {
+                                    Text("+ Choose", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        if (pl.description.isNotBlank()) {
+                            Text(
+                                text = pl.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (previewTitles.isNotBlank()) {
+                            Text(
+                                text = "Includes: $previewTitles",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

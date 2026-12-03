@@ -55,14 +55,28 @@ data class Category(
     @SerializedName("videoCount") val videoCount: Int = 0
 )
 
+data class PlaylistPreviewVideoDto(
+    @SerializedName("id") val id: String = "",
+    @SerializedName("title") val title: String = "",
+    @SerializedName("thumbnailUrl") val thumbnailUrl: String = "",
+    @SerializedName("duration") val duration: String = "",
+    @SerializedName("category") val category: String = "",
+    @SerializedName("ageRating") val ageRating: String = "ALL"
+)
+
 data class Playlist(
     @SerializedName("id") val id: String,
     @SerializedName("title") val title: String,
-    @SerializedName("description") val description: String,
-    @SerializedName("thumbnailUrl") val thumbnailUrl: String,
+    @SerializedName("description") val description: String = "",
+    @SerializedName("thumbnailUrl") val thumbnailUrl: String = "",
     @SerializedName("videoIds") val videoIds: List<String> = emptyList(),
     @SerializedName("category") val category: String = "",
-    @SerializedName("ageRating") val ageRating: String = "ALL"
+    @SerializedName("ageRating") val ageRating: String = "ALL",
+    @SerializedName("ownerId") val ownerId: String? = null,
+    @SerializedName("ownerName") val ownerName: String? = null,
+    @SerializedName("isRecommended") val isRecommended: Boolean = false,
+    @SerializedName("videoCount") val videoCount: Int = 0,
+    @SerializedName("previewVideos") val previewVideos: List<PlaylistPreviewVideoDto> = emptyList()
 )
 
 data class ParentalDefaults(
@@ -435,6 +449,8 @@ data class ParentChildDto(
     @SerializedName("quietHoursStart") val quietHoursStart: String = "20:00",
     @SerializedName("quietHoursEnd") val quietHoursEnd: String = "07:00",
     @SerializedName("episodeLimitPerSession") val episodeLimitPerSession: Int = 0,
+    @SerializedName("curatedPlaylistIds") val curatedPlaylistIds: List<String> = emptyList(),
+    @SerializedName("curatedVideoIds") val curatedVideoIds: List<String> = emptyList(),
     @SerializedName("overrides") val overrides: Map<String, Any?> = emptyMap(),
     @SerializedName("isPasswordless") val isPasswordless: Boolean = false,
     @SerializedName("createdAt") val createdAt: String = ""
@@ -558,7 +574,37 @@ data class RegisterChildRequest(
     @SerializedName("password") val password: String? = null,
     @SerializedName("birthday") val birthday: String? = null,
     @SerializedName("ageRating") val ageRating: String = "ALL",
-    @SerializedName("religion") val religion: String? = null
+    @SerializedName("religion") val religion: String? = null,
+    @SerializedName("curatedPlaylistIds") val curatedPlaylistIds: List<String> = emptyList()
+)
+
+data class ChildCurationDataDto(
+    @SerializedName("childId") val childId: String = "",
+    @SerializedName("childAgeRating") val childAgeRating: String = "ALL",
+    @SerializedName("curatedPlaylistIds") val curatedPlaylistIds: List<String> = emptyList(),
+    @SerializedName("curatedVideoIds") val curatedVideoIds: List<String> = emptyList(),
+    @SerializedName("totalCuratedVideos") val totalCuratedVideos: Int = 0,
+    @SerializedName("recommendedPlaylists") val recommendedPlaylists: List<Playlist> = emptyList(),
+    @SerializedName("parentPlaylists") val parentPlaylists: List<Playlist> = emptyList(),
+    @SerializedName("addedVideos") val addedVideos: List<Video> = emptyList()
+)
+
+data class ChildPlaylistMutationDto(
+    @SerializedName("childId") val childId: String = "",
+    @SerializedName("curatedPlaylistIds") val curatedPlaylistIds: List<String> = emptyList()
+)
+
+data class AddChildVideoRequest(
+    @SerializedName("videoId") val videoId: String? = null,
+    @SerializedName("url") val url: String? = null,
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("category") val category: String? = null
+)
+
+data class AddChildVideoResultDto(
+    @SerializedName("childId") val childId: String = "",
+    @SerializedName("curatedVideoIds") val curatedVideoIds: List<String> = emptyList(),
+    @SerializedName("video") val video: Video? = null
 )
 
 data class ParentVideoRequestDto(

@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,29 +92,34 @@ fun HomeScreen(
     var showWakeGate by remember { mutableStateOf(false) }
 
     val enabledToddlerTopics = prefs.toddlerEnabledTopics
-    val visibleCategories = remember(state.categories, isToddler, enabledToddlerTopics) {
-        if (isToddler) {
-            val allowed = if (enabledToddlerTopics.isNotEmpty()) {
-                enabledToddlerTopics.toSet()
-            } else {
-                TODDLER_CANONICAL_CHANNEL_ORDER.toSet()
-            }
-            state.categories
-                .filter { it.name in allowed && isToddlerAppropriateCategory(it.name) }
-                .sortedBy { cat ->
-                    val idx = TODDLER_CANONICAL_CHANNEL_ORDER.indexOf(cat.name)
-                    if (idx >= 0) idx else 999
-                }
-        } else {
-            state.categories
-        }
-    }
     val visibleAllVideos = remember(state.allVideos, isToddler) {
         if (isToddler) state.allVideos.filter { video ->
             val cats = video.resolvedCategories()
             cats.any { isToddlerAppropriateCategory(it) } &&
                 (video.ageRating == AgeRating.TODDLER || cats.all { isToddlerAppropriateCategory(it) })
         } else state.allVideos
+    }
+    val visibleCategories = remember(state.categories, visibleAllVideos, isToddler, enabledToddlerTopics) {
+        val base = if (visibleAllVideos.isNotEmpty()) {
+            state.categories.filter { cat -> visibleAllVideos.any { it.matchesCategory(cat.name) } }
+        } else {
+            emptyList()
+        }
+        if (isToddler) {
+            val allowed = if (enabledToddlerTopics.isNotEmpty()) {
+                enabledToddlerTopics.toSet()
+            } else {
+                TODDLER_CANONICAL_CHANNEL_ORDER.toSet()
+            }
+            base
+                .filter { it.name in allowed && isToddlerAppropriateCategory(it.name) }
+                .sortedBy { cat ->
+                    val idx = TODDLER_CANONICAL_CHANNEL_ORDER.indexOf(cat.name)
+                    if (idx >= 0) idx else 999
+                }
+        } else {
+            base
+        }
     }
 
     LaunchedEffect(isToddler) {
@@ -219,7 +225,8 @@ fun HomeScreen(
                             }
                         )
                     },
-                    onOpenChannelsTab = onOpenChannelsTab
+                    onOpenChannelsTab = onOpenChannelsTab,
+                    onParentLockClick = onParentLockClick
                 )
             } else {
                 PictureTopicHomeContent(
@@ -251,7 +258,8 @@ fun HomeScreen(
                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                             }
                         )
-                    }
+                    },
+                    onParentLockClick = onParentLockClick
                 )
             }
         }
@@ -606,7 +614,8 @@ private fun OlderKidsHomeContent(
     onVideoClick: (String) -> Unit,
     onChannelClick: (String) -> Unit,
     onShelfVideoClick: (HomeShelfVideoDto) -> Unit,
-    onOpenChannelsTab: () -> Unit
+    onOpenChannelsTab: () -> Unit,
+    onParentLockClick: () -> Unit = {}
 ) {
     val selectedCat = state.selectedCategory
     val dailyPicks = remember(allVideos, state.watchedKeys) {
@@ -755,6 +764,10 @@ private fun OlderKidsHomeContent(
                         onVideoClick = onVideoClick
                     )
                 }
+            } else if (!state.isLoading && state.parentApprovedVideos.isEmpty() && state.trustedChannelVideos.isEmpty()) {
+                item {
+                    EmptyCuratedFeedCard(onParentLockClick = onParentLockClick)
+                }
             }
 
             spotlightRows.forEach { (cat, catVideos) ->
@@ -877,7 +890,8 @@ private fun PictureTopicHomeContent(
     onSelectCategory: (String) -> Unit,
     onVideoClick: (String) -> Unit,
     onChannelClick: (String) -> Unit,
-    onShelfVideoClick: (HomeShelfVideoDto) -> Unit = {}
+    onShelfVideoClick: (HomeShelfVideoDto) -> Unit = {},
+    onParentLockClick: () -> Unit = {}
 ) {
     val selectedCat = state.selectedCategory
     val tileColors = listOf(PinkPrimary, CyanAccent, MintSuccess, YellowWarning, BlueSecondary)
@@ -990,6 +1004,11 @@ private fun PictureTopicHomeContent(
             }
 
             val rows = categories.chunked(2)
+            if (rows.isEmpty() && !state.isLoading && allVideos.isEmpty() && state.parentApprovedVideos.isEmpty() && state.trustedChannelVideos.isEmpty()) {
+                item {
+                    EmptyCuratedFeedCard(onParentLockClick = onParentLockClick)
+                }
+            }
             items(rows.size) { rowIndex ->
                 val pair = rows[rowIndex]
                 Row(
@@ -1304,5 +1323,46 @@ private fun topicEmojiForCategory(name: String, isToddler: Boolean = false): Str
         lower.contains("sport") || lower.contains("outdoor") -> "⚽"
         lower.contains("cook") || lower.contains("bak") -> "🧁"
         else -> "🎬"
+    }
+}
+
+@Composable
+private fun EmptyCuratedFeedCard(
+    onParentLockClick: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(text = "🎬", fontSize = 40.sp)
+            Text(
+                text = "No Videos Curated Yet",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = "Ask a grown-up to choose a Team FamiSpace recommended playlist or add curated videos for this profile.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Button(
+                onClick = onParentLockClick,
+                colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
+                shape = RoundedCornerShape(99.dp)
+            ) {
+                Text("Parent Setup (PIN)", fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }

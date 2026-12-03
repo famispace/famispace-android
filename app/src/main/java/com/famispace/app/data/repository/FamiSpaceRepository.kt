@@ -1067,7 +1067,8 @@ class FamiSpaceRepository(
         password: String? = null,
         ageRating: String,
         birthday: String? = null,
-        religion: String? = null
+        religion: String? = null,
+        curatedPlaylistIds: List<String> = emptyList()
     ): Result<ParentChildDto> {
         return try {
             val cleanEmail = email?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
@@ -1079,7 +1080,8 @@ class FamiSpaceRepository(
                     password = cleanPassword,
                     birthday = birthday?.trim()?.takeIf { it.isNotEmpty() },
                     ageRating = ageRating,
-                    religion = religion?.trim()?.takeIf { it.isNotEmpty() && it != "NONE" }
+                    religion = religion?.trim()?.takeIf { it.isNotEmpty() && it != "NONE" },
+                    curatedPlaylistIds = curatedPlaylistIds
                 )
             )
             val body = response.body()
@@ -1104,6 +1106,88 @@ class FamiSpaceRepository(
             val res = api.deleteParentChild(childId)
             if (res.success) Result.success(true)
             else Result.failure(Exception(res.message ?: "Failed to remove child"))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getChildCuration(childId: String): Result<ChildCurationDataDto> {
+        return try {
+            val response = api.getChildCuration(childId)
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && body.data != null) {
+                Result.success(body.data)
+            } else {
+                Result.failure(Exception(body?.message ?: "Failed to load curated playlists & videos"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleChildPlaylist(
+        childId: String,
+        playlistId: String,
+        add: Boolean
+    ): Result<ChildPlaylistMutationDto> {
+        return try {
+            val response = if (add) {
+                api.addChildPlaylist(childId, playlistId)
+            } else {
+                api.removeChildPlaylist(childId, playlistId)
+            }
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && body.data != null) {
+                Result.success(body.data)
+            } else {
+                Result.failure(Exception(body?.message ?: "Failed to update playlist"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addChildCuratedVideo(
+        childId: String,
+        videoId: String? = null,
+        url: String? = null,
+        title: String? = null
+    ): Result<AddChildVideoResultDto> {
+        return try {
+            val response = api.addChildVideo(
+                childId = childId,
+                body = AddChildVideoRequest(
+                    videoId = videoId,
+                    url = url?.trim()?.takeIf { it.isNotEmpty() },
+                    title = title?.trim()?.takeIf { it.isNotEmpty() }
+                )
+            )
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && body.data != null) {
+                Result.success(body.data)
+            } else {
+                val errBody = response.errorBody()?.string()
+                val errMsg = try {
+                    Gson().fromJson(errBody, ApiResponse::class.java)?.message
+                } catch (_: Exception) {
+                    null
+                }
+                Result.failure(Exception(errMsg ?: body?.message ?: "Failed to add curated video"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun removeChildCuratedVideo(childId: String, videoId: String): Result<AddChildVideoResultDto> {
+        return try {
+            val response = api.removeChildVideo(childId, videoId)
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && body.data != null) {
+                Result.success(body.data)
+            } else {
+                Result.failure(Exception(body?.message ?: "Failed to remove curated video"))
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }

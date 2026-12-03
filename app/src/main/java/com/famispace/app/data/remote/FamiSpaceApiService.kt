@@ -234,6 +234,35 @@ interface FamiSpaceApiService {
         @Path("childId") childId: String
     ): ApiResponse<Any>
 
+    @GET("parent/children/{childId}/curation")
+    suspend fun getChildCuration(
+        @Path("childId") childId: String
+    ): Response<ApiResponse<ChildCurationDataDto>>
+
+    @POST("parent/children/{childId}/playlists/{playlistId}")
+    suspend fun addChildPlaylist(
+        @Path("childId") childId: String,
+        @Path("playlistId") playlistId: String
+    ): Response<ApiResponse<ChildPlaylistMutationDto>>
+
+    @DELETE("parent/children/{childId}/playlists/{playlistId}")
+    suspend fun removeChildPlaylist(
+        @Path("childId") childId: String,
+        @Path("playlistId") playlistId: String
+    ): Response<ApiResponse<ChildPlaylistMutationDto>>
+
+    @POST("parent/children/{childId}/videos")
+    suspend fun addChildVideo(
+        @Path("childId") childId: String,
+        @Body body: AddChildVideoRequest
+    ): Response<ApiResponse<AddChildVideoResultDto>>
+
+    @DELETE("parent/children/{childId}/videos/{videoId}")
+    suspend fun removeChildVideo(
+        @Path("childId") childId: String,
+        @Path("videoId") videoId: String
+    ): Response<ApiResponse<AddChildVideoResultDto>>
+
     @POST("parent/children/{childId}/toddler-wake")
     suspend fun wakeChildToddlerTv(
         @Path("childId") childId: String

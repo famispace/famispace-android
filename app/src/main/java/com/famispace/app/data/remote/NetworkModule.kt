@@ -7,7 +7,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 
 object NetworkModule {
-    const val DEFAULT_BASE_URL = "https://famispace-api.gamantha.my.id/api/"
+    const val DEFAULT_BASE_URL = "https://api.famispace.app/api/"
 
     private var currentBaseUrl = DEFAULT_BASE_URL
     private var currentAuthToken: String = ""
