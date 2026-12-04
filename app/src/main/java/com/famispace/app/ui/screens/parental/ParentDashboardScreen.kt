@@ -1489,6 +1489,7 @@ private fun AddChildAccountView(
     var showDatePicker by remember { mutableStateOf(false) }
     var starterPlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
     var selectedPlaylistIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedStarterTags by remember { mutableStateOf<Set<String>>(emptySet()) }
     var previewingStarterPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var starterChannels by remember { mutableStateOf<List<Channel>>(emptyList()) }
     var selectedChannelIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -1803,11 +1804,16 @@ private fun AddChildAccountView(
             }
 
             if (starterPlaylists.isNotEmpty()) {
+                val starterTagOptions = listOf("music", "animals", "stories", "science", "phonics", "art", "stem", "calm")
                 val sortedPlaylists = starterPlaylists.sortedWith(
-                    compareBy<Playlist>(
-                        { if (it.ageRating == ageRating) 0 else if (it.ageRating == "ALL") 1 else 2 },
-                        { if (it.isRecommended) 0 else 1 }
-                    )
+                    compareByDescending<Playlist> { pl ->
+                        val ageScore = if (pl.ageRating == ageRating) 2 else if (pl.ageRating == "ALL") 1 else 0
+                        val plTags = pl.tags.map { it.lowercase() }
+                        val tagHits = selectedStarterTags.count { st ->
+                            plTags.contains(st) || pl.category.lowercase().contains(st)
+                        }
+                        ageScore * 100 + tagHits * 30 + (if (pl.isRecommended) 5 else 0)
+                    }
                 )
                 Card(
                     shape = RoundedCornerShape(12.dp),
@@ -1824,13 +1830,26 @@ private fun AddChildAccountView(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Children start with an empty video list unless you select playlists below. You can also add individual videos or playlists afterward.",
+                            text = "Children start with an empty video list unless you select playlists below. Tap tags to highlight matching playlists.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(starterTagOptions, key = { "st_tag_$it" }) { tag ->
+                                val active = selectedStarterTags.contains(tag)
+                                FilterChip(
+                                    selected = active,
+                                    onClick = {
+                                        selectedStarterTags = if (active) selectedStarterTags - tag else selectedStarterTags + tag
+                                    },
+                                    label = { Text("#$tag", fontSize = 11.sp) }
+                                )
+                            }
+                        }
                         sortedPlaylists.forEach { pl ->
                             val isSelected = selectedPlaylistIds.contains(pl.id)
                             val count = if (pl.videoCount > 0) pl.videoCount else pl.videoIds.size
+                            val tagLine = pl.tags.take(3).joinToString(" · ") { "#$it" }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1862,7 +1881,7 @@ private fun AddChildAccountView(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = "$count videos • ${pl.ageRating.replace('_', ' ')}",
+                                        text = "$count videos • ${pl.ageRating.replace('_', ' ')}${if (tagLine.isNotBlank()) " • $tagLine" else ""}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -3561,6 +3580,13 @@ private fun CurateChildVideosView(
                                 text = pl.description,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (pl.tags.isNotEmpty()) {
+                            Text(
+                                text = pl.tags.take(4).joinToString(" · ") { "#$it" },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BlueSecondary
                             )
                         }
                         if (previewTitles.isNotBlank()) {

@@ -71,6 +71,7 @@ data class Playlist(
     @SerializedName("thumbnailUrl") val thumbnailUrl: String = "",
     @SerializedName("videoIds") val videoIds: List<String> = emptyList(),
     @SerializedName("category") val category: String = "",
+    @SerializedName("tags") val tags: List<String> = emptyList(),
     @SerializedName("ageRating") val ageRating: String = "ALL",
     @SerializedName("ownerId") val ownerId: String? = null,
     @SerializedName("ownerName") val ownerName: String? = null,
