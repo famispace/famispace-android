@@ -868,6 +868,20 @@ class FamiSpaceRepository(
         }
     }
 
+    suspend fun updateChildAvatar(childId: String, avatarUrl: String?): Result<ParentChildDto> {
+        return try {
+            val response = api.updateParentChildAvatar(childId, UpdateChildAvatarRequest(avatarUrl))
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && body.data != null) {
+                Result.success(body.data)
+            } else {
+                Result.failure(Exception(body?.message ?: "Failed to update child avatar"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     private fun resolveParentAuthHeader(useBackupParentAuth: Boolean): String? {
         if (!preferences.isParentAccount() && useBackupParentAuth && preferences.hasParentBackupSession()) {
             return "Bearer ${preferences.parentBackupToken}"

@@ -1,9 +1,17 @@
 package com.famispace.app.ui.screens.parental
 
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
+import android.util.Base64
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -31,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -39,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import com.famispace.app.R
 import com.famispace.app.data.model.ChildCurationDataDto
 import com.famispace.app.data.model.GlobalParentalControlsDto
 import com.famispace.app.data.model.KidActivityHistoryData
@@ -57,8 +67,11 @@ import com.famispace.app.ui.theme.GreenSuccess
 import com.famispace.app.ui.theme.PinkLight
 import com.famispace.app.ui.theme.PinkPrimary
 import com.famispace.app.ui.theme.YellowWarning
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,6 +108,34 @@ fun ParentDashboardScreen(
     var isGeneratingPairCodeForId by remember { mutableStateOf<String?>(null) }
     var isSwitchingChildId by remember { mutableStateOf<String?>(null) }
     var showShareYouTubeSheet by remember { mutableStateOf(false) }
+    var avatarUploadTargetChildId by remember { mutableStateOf<String?>(null) }
+
+    val avatarPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        val targetId = avatarUploadTargetChildId
+        avatarUploadTargetChildId = null
+        if (uri != null && targetId != null) {
+            scope.launch {
+                val dataUrl = withContext(Dispatchers.IO) {
+                    compressAvatarUriToDataUrl(context, uri)
+                }
+                if (dataUrl == null) {
+                    Toast.makeText(context, "Unable to process image", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                repository.updateChildAvatar(targetId, dataUrl)
+                    .onSuccess { updated ->
+                        children = children.map { if (it.id == updated.id) updated else it }
+                        prefs.saveCachedChildren(children)
+                        Toast.makeText(context, "Avatar updated!", Toast.LENGTH_SHORT).show()
+                    }
+                    .onFailure { err ->
+                        Toast.makeText(context, err.message ?: "Failed to upload avatar", Toast.LENGTH_SHORT).show()
+                    }
+            }
+        }
+    }
 
     fun loadDashboard() {
         scope.launch {
@@ -420,7 +461,11 @@ fun ParentDashboardScreen(
                         onViewHistory = { childForActivityHistory = it },
                         onCurateVideos = { childForCuration = it },
                         onEditOverrides = { childToEdit = it },
-                        onDeleteChild = { childToDelete = it }
+                        onDeleteChild = { childToDelete = it },
+                        onUploadChildAvatar = { target ->
+                            avatarUploadTargetChildId = target.id
+                            avatarPickerLauncher.launch("image/*")
+                        }
                     )
 
                     else -> ControlsTab(
@@ -961,7 +1006,8 @@ private fun MyKidsTab(
     onViewHistory: (ParentChildDto) -> Unit,
     onCurateVideos: (ParentChildDto) -> Unit,
     onEditOverrides: (ParentChildDto) -> Unit,
-    onDeleteChild: (ParentChildDto) -> Unit
+    onDeleteChild: (ParentChildDto) -> Unit,
+    onUploadChildAvatar: (ParentChildDto) -> Unit = {}
 ) {
     if (children.isEmpty()) {
         Box(
@@ -1036,17 +1082,35 @@ private fun MyKidsTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val (avatarEmoji, avatarTint) = childDefaultAvatar(child.ageRating, child.gender)
+                        val avatarResId = childDefaultAvatarDrawable(child.ageRating, child.gender)
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(CircleShape)
-                                .background(avatarTint.copy(alpha = 0.2f)),
+                                .background(avatarTint.copy(alpha = 0.2f))
+                                .clickable { onUploadChildAvatar(child) },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = avatarEmoji,
-                                fontSize = 22.sp
-                            )
+                            if (!child.avatarUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = child.avatarUrl,
+                                    contentDescription = child.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else if (avatarResId != null) {
+                                Image(
+                                    painter = painterResource(id = avatarResId),
+                                    contentDescription = child.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Text(
+                                    text = avatarEmoji,
+                                    fontSize = 22.sp
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -4388,6 +4452,90 @@ private fun VideoPreviewDialog(
                 )
             }
         }
+    }
+}
+
+private fun compressAvatarUriToDataUrl(
+    context: Context,
+    uri: Uri,
+    maxBytes: Int = 45_000
+): String? {
+    return runCatching {
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, boundsOpts)
+        }
+        val origW = boundsOpts.outWidth
+        val origH = boundsOpts.outHeight
+        if (origW <= 0 || origH <= 0) return@runCatching null
+
+        var sampleSize = 1
+        while (origW / sampleSize > 512 && origH / sampleSize > 512) {
+            sampleSize *= 2
+        }
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOpts)
+        } ?: return@runCatching null
+
+        val cropSize = minOf(decoded.width, decoded.height)
+        val xOffset = ((decoded.width - cropSize) / 2).coerceAtLeast(0)
+        val yOffset = ((decoded.height - cropSize) / 2).coerceAtLeast(0)
+        val squared = Bitmap.createBitmap(decoded, xOffset, yOffset, cropSize, cropSize)
+        if (squared !== decoded) decoded.recycle()
+
+        val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Bitmap.CompressFormat.WEBP_LOSSY
+        } else {
+            @Suppress("DEPRECATION")
+            Bitmap.CompressFormat.WEBP
+        }
+        val mime = "image/webp"
+
+        for (dim in listOf(256, 192, 144)) {
+            val scaled = if (squared.width != dim) {
+                Bitmap.createScaledBitmap(squared, dim, dim, true)
+            } else {
+                squared
+            }
+            for (q in listOf(78, 65, 52)) {
+                val baos = ByteArrayOutputStream()
+                scaled.compress(format, q, baos)
+                val bytes = baos.toByteArray()
+                val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                val dataUrl = "data:$mime;base64,$b64"
+                if (dataUrl.length <= maxBytes) {
+                    if (scaled !== squared) scaled.recycle()
+                    squared.recycle()
+                    return@runCatching dataUrl
+                }
+            }
+            if (scaled !== squared) scaled.recycle()
+        }
+        val tiny = Bitmap.createScaledBitmap(squared, 128, 128, true)
+        squared.recycle()
+        val baos = ByteArrayOutputStream()
+        tiny.compress(Bitmap.CompressFormat.JPEG, 55, baos)
+        tiny.recycle()
+        val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+        "data:image/jpeg;base64,$b64"
+    }.getOrNull()
+}
+
+private fun childDefaultAvatarDrawable(ageRating: String?, gender: String?): Int? {
+    val age = ageRating?.uppercase() ?: "ALL"
+    return when (gender?.uppercase()) {
+        "BOY" -> when (age) {
+            "TODDLER" -> R.drawable.avatar_toddler_boy
+            "OLDER_KIDS" -> R.drawable.avatar_older_boy
+            else -> R.drawable.avatar_young_boy
+        }
+        "GIRL" -> when (age) {
+            "TODDLER" -> R.drawable.avatar_toddler_girl
+            "OLDER_KIDS" -> R.drawable.avatar_older_girl
+            else -> R.drawable.avatar_young_girl
+        }
+        else -> null
     }
 }
 

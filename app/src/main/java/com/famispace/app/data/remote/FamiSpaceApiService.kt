@@ -229,6 +229,12 @@ interface FamiSpaceApiService {
         @Body body: UpdateChildControlsRequest
     ): Response<ApiResponse<ParentChildDto>>
 
+    @PUT("parent/children/{childId}")
+    suspend fun updateParentChildAvatar(
+        @Path("childId") childId: String,
+        @Body body: UpdateChildAvatarRequest
+    ): Response<ApiResponse<ParentChildDto>>
+
     @DELETE("parent/children/{childId}")
     suspend fun deleteParentChild(
         @Path("childId") childId: String

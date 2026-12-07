@@ -434,6 +434,7 @@ data class ParentChildDto(
     @SerializedName("role") val role: String = "CHILD",
     @SerializedName("birthday") val birthday: String? = null,
     @SerializedName("gender") val gender: String? = null,
+    @SerializedName("avatarUrl") val avatarUrl: String? = null,
     @SerializedName("ageRating") val ageRating: String = "ALL",
     @SerializedName("youtubeSearchEnabled") val youtubeSearchEnabled: Boolean = true,
     @SerializedName("searchViewLimit") val searchViewLimit: Int = 0,
@@ -574,12 +575,17 @@ data class UpdateChildControlsRequest(
     @SerializedName("religion") val religion: String? = null
 )
 
+data class UpdateChildAvatarRequest(
+    @SerializedName("avatarUrl") val avatarUrl: String?
+)
+
 data class RegisterChildRequest(
     @SerializedName("email") val email: String? = null,
     @SerializedName("name") val name: String,
     @SerializedName("password") val password: String? = null,
     @SerializedName("birthday") val birthday: String? = null,
     @SerializedName("gender") val gender: String? = null,
+    @SerializedName("avatarUrl") val avatarUrl: String? = null,
     @SerializedName("ageRating") val ageRating: String = "ALL",
     @SerializedName("religion") val religion: String? = null,
     @SerializedName("curatedPlaylistIds") val curatedPlaylistIds: List<String> = emptyList(),
