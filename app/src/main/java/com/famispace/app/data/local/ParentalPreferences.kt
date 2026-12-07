@@ -62,6 +62,8 @@ class ParentalPreferences(context: Context) {
         private const val KEY_EPISODE_LIMIT_PER_SESSION = "episode_limit_per_session"
         private const val KEY_SESSION_EPISODES_WATCHED = "session_episodes_watched"
         private const val KEY_CREATOR_UPSELL_DISMISSED = "creator_upsell_dismissed"
+        private const val KEY_USER_AVATAR_URL = "user_avatar_url"
+        private const val KEY_USER_GENDER = "user_gender"
 
         val DEFAULT_TODDLER_TOPICS = listOf(
             "Music & Rhymes",
@@ -82,6 +84,14 @@ class ParentalPreferences(context: Context) {
     var contentLanguage: String
         get() = prefs.getString(KEY_CONTENT_LANGUAGE, "all") ?: "all"
         set(value) = prefs.edit().putString(KEY_CONTENT_LANGUAGE, value.lowercase()).apply()
+
+    var loggedInAvatarUrl: String
+        get() = prefs.getString(KEY_USER_AVATAR_URL, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_USER_AVATAR_URL, value).apply()
+
+    var loggedInGender: String
+        get() = prefs.getString(KEY_USER_GENDER, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_USER_GENDER, value).apply()
 
     var creatorUpsellDismissed: Boolean
         get() = prefs.getBoolean(KEY_CREATOR_UPSELL_DISMISSED, false)
@@ -327,6 +337,8 @@ class ParentalPreferences(context: Context) {
 
     fun applyChildProfilePrefs(child: ParentChildDto) {
         selectedAgeFilter = child.ageRating.ifBlank { "ALL" }
+        loggedInAvatarUrl = child.avatarUrl ?: ""
+        loggedInGender = child.gender
         dailyLimitMinutes = child.dailyLimitMinutes
         if (child.parentPin.isNotBlank()) parentPin = child.parentPin
         contentLanguage = child.contentLanguage
@@ -362,6 +374,8 @@ class ParentalPreferences(context: Context) {
             .remove(KEY_PARENT_BACKUP_EMAIL)
             .remove(KEY_PARENT_BACKUP_NAME)
             .remove(KEY_CACHED_CHILDREN_JSON)
+            .remove(KEY_USER_AVATAR_URL)
+            .remove(KEY_USER_GENDER)
             .apply()
     }
 

@@ -473,9 +473,20 @@ fun ParentalSettingsScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Button(
                         onClick = {
-                            if (newPin.length == 4) {
-                                prefs.parentPin = newPin
-                                Toast.makeText(context, "PIN updated successfully!", Toast.LENGTH_SHORT).show()
+                            val trimmed = newPin.trim()
+                            if (trimmed.length == 4 && trimmed.all { it.isDigit() }) {
+                                scope.launch {
+                                    val res = repository.updateParentPin(trimmed)
+                                    res.onSuccess {
+                                        Toast.makeText(context, "PIN updated successfully!", Toast.LENGTH_SHORT).show()
+                                    }.onFailure { err ->
+                                        Toast.makeText(
+                                            context,
+                                            err.message ?: "Saved locally, but failed to sync PIN to server",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
                             } else {
                                 Toast.makeText(context, "PIN must be 4 digits", Toast.LENGTH_SHORT).show()
                             }

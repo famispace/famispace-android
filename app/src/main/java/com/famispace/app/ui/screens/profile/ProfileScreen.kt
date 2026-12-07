@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.famispace.app.data.model.Video
+import com.famispace.app.ui.components.ChildAvatarImage
 import com.famispace.app.data.repository.FamiSpaceRepository
 import com.famispace.app.ui.components.ParentalGateDialog
 import com.famispace.app.ui.components.VideoCard
@@ -134,12 +135,25 @@ fun ProfileScreen(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = initial,
-                            color = Color.White,
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                        if (!isParent) {
+                            ChildAvatarImage(
+                                avatarUrl = prefs.loggedInAvatarUrl,
+                                ageRating = ageFilter,
+                                gender = prefs.loggedInGender,
+                                contentDescription = displayName,
+                                modifier = Modifier.fillMaxSize(),
+                                fallbackText = initial,
+                                fallbackTextColor = Color.White,
+                                fallbackFontSize = 32.sp
+                            )
+                        } else {
+                            Text(
+                                text = initial,
+                                color = Color.White,
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))

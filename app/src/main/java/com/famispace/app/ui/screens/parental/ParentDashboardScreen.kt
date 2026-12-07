@@ -60,8 +60,10 @@ import com.famispace.app.data.model.Video
 import com.famispace.app.data.model.WeeklyInsightsDataDto
 import com.famispace.app.data.model.displaySubtitle
 import com.famispace.app.data.repository.FamiSpaceRepository
+import com.famispace.app.ui.components.ChildAvatarImage
 import com.famispace.app.ui.components.ShareYouTubeApproveSheet
 import com.famispace.app.ui.components.YouTubeIFramePlayer
+import com.famispace.app.ui.components.childDefaultAvatar
 import com.famispace.app.ui.theme.BlueSecondary
 import com.famispace.app.ui.theme.GreenSuccess
 import com.famispace.app.ui.theme.PinkLight
@@ -1082,7 +1084,6 @@ private fun MyKidsTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val (avatarEmoji, avatarTint) = childDefaultAvatar(child.ageRating, child.gender)
-                        val avatarResId = childDefaultAvatarDrawable(child.ageRating, child.gender)
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
@@ -1091,26 +1092,15 @@ private fun MyKidsTab(
                                 .clickable { onUploadChildAvatar(child) },
                             contentAlignment = Alignment.Center
                         ) {
-                            if (!child.avatarUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = child.avatarUrl,
-                                    contentDescription = child.name,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else if (avatarResId != null) {
-                                Image(
-                                    painter = painterResource(id = avatarResId),
-                                    contentDescription = child.name,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Text(
-                                    text = avatarEmoji,
-                                    fontSize = 22.sp
-                                )
-                            }
+                            ChildAvatarImage(
+                                avatarUrl = child.avatarUrl,
+                                ageRating = child.ageRating,
+                                gender = child.gender,
+                                contentDescription = child.name,
+                                modifier = Modifier.fillMaxSize(),
+                                fallbackText = avatarEmoji,
+                                fallbackFontSize = 22.sp
+                            )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -1280,6 +1270,7 @@ private fun ControlsTab(
     onOpenProfilePicker: () -> Unit,
     onLogout: () -> Unit
 ) {
+    val context = LocalContext.current
     val prefs = remember { repository.getPreferences() }
     val themeMode by prefs.themeModeFlow.collectAsState()
     var pin by remember(globalControls) { mutableStateOf(globalControls.parentPin) }
@@ -1445,10 +1436,15 @@ private fun ControlsTab(
                 }
                 Button(
                     onClick = {
+                        val trimmedPin = pin.trim()
+                        if (trimmedPin.length != 4 || !trimmedPin.all { it.isDigit() }) {
+                            Toast.makeText(context, "Parent PIN must be 4 digits", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
                         isSaving = true
                         onSaveGlobal(
                             globalControls.copy(
-                                parentPin = pin.ifBlank { "1234" },
+                                parentPin = trimmedPin,
                                 dailyLimitMinutes = dailyLimit.toIntOrNull() ?: 45,
                                 ageRating = ageRating,
                                 youtubeSearchEnabled = ytSearchEnabled,
@@ -4520,46 +4516,4 @@ private fun compressAvatarUriToDataUrl(
         val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
         "data:image/jpeg;base64,$b64"
     }.getOrNull()
-}
-
-private fun childDefaultAvatarDrawable(ageRating: String?, gender: String?): Int? {
-    val age = ageRating?.uppercase() ?: "ALL"
-    return when (gender?.uppercase()) {
-        "BOY" -> when (age) {
-            "TODDLER" -> R.drawable.avatar_toddler_boy
-            "OLDER_KIDS" -> R.drawable.avatar_older_boy
-            else -> R.drawable.avatar_young_boy
-        }
-        "GIRL" -> when (age) {
-            "TODDLER" -> R.drawable.avatar_toddler_girl
-            "OLDER_KIDS" -> R.drawable.avatar_older_girl
-            else -> R.drawable.avatar_young_girl
-        }
-        else -> null
-    }
-}
-
-private fun childDefaultAvatar(ageRating: String?, gender: String?): Pair<String, Color> {
-    val age = ageRating?.uppercase() ?: "ALL"
-    val g = gender?.uppercase() ?: ""
-    return when (g) {
-        "BOY" -> when (age) {
-            "TODDLER" -> "👶" to Color(0xFF38BDF8)
-            "YOUNG_KIDS" -> "👦" to Color(0xFF60A5FA)
-            "OLDER_KIDS" -> "🧑" to Color(0xFF6366F1)
-            else -> "👦" to Color(0xFF38BDF8)
-        }
-        "GIRL" -> when (age) {
-            "TODDLER" -> "👶" to Color(0xFFF472B6)
-            "YOUNG_KIDS" -> "👧" to Color(0xFFC084FC)
-            "OLDER_KIDS" -> "👩" to Color(0xFFEC4899)
-            else -> "👧" to Color(0xFFF472B6)
-        }
-        else -> when (age) {
-            "TODDLER" -> "🧸" to Color(0xFFFBBF24)
-            "YOUNG_KIDS" -> "🧒" to Color(0xFF2DD4BF)
-            "OLDER_KIDS" -> "🌟" to Color(0xFF10B981)
-            else -> "🧒" to BlueSecondary
-        }
-    }
 }

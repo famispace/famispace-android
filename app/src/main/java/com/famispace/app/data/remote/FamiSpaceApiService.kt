@@ -191,11 +191,14 @@ interface FamiSpaceApiService {
 
     // Parent Mode Endpoints
     @GET("parent/controls")
-    suspend fun getParentGlobalControls(): ApiResponse<GlobalParentalControlsDto>
+    suspend fun getParentGlobalControls(
+        @Header("Authorization") authHeader: String? = null
+    ): ApiResponse<GlobalParentalControlsDto>
 
     @PUT("parent/controls")
     suspend fun updateParentGlobalControls(
-        @Body body: GlobalParentalControlsDto
+        @Body body: GlobalParentalControlsDto,
+        @Header("Authorization") authHeader: String? = null
     ): Response<ApiResponse<GlobalParentalControlsDto>>
 
     @GET("parent/children")

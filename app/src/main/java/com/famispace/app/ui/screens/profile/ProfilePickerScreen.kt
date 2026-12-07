@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.famispace.app.data.model.ParentChildDto
 import com.famispace.app.data.repository.FamiSpaceRepository
+import com.famispace.app.ui.components.ChildAvatarImage
 import com.famispace.app.ui.components.ParentalGateDialog
 import com.famispace.app.ui.theme.BlueSecondary
 import com.famispace.app.ui.theme.CyanAccent
@@ -331,11 +332,15 @@ private fun ChildProfileTile(
                         .background(Brush.linearGradient(colors = gradientColors)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = initial,
-                        color = Color.White,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.ExtraBold
+                    ChildAvatarImage(
+                        avatarUrl = child.avatarUrl,
+                        ageRating = child.ageRating,
+                        gender = child.gender,
+                        contentDescription = child.name,
+                        modifier = Modifier.fillMaxSize(),
+                        fallbackText = initial,
+                        fallbackTextColor = Color.White,
+                        fallbackFontSize = 30.sp
                     )
                 }
                 Box(

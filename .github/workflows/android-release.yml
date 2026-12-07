@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -23,13 +27,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle 8.7
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
 
       - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon -PappVersionCode=${{ github.run_number }} -PappVersionName=1.0.${{ github.run_number }}
+        run: ./gradlew assembleDebug --no-daemon -PappVersionCode=${{ github.run_number }} -PappVersionName=1.0.${{ github.run_number }}
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -37,22 +39,16 @@ jobs:
           name: FamiSpace-apk
           path: app/build/outputs/apk/debug/*.apk
 
-      - name: Remove old APK assets from latest release
+      - name: Move latest tag & publish APK to Latest Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          assets=$(gh release view latest --json assets --jq '.assets[].name' 2>/dev/null || true)
-          for asset in $assets; do
-            if [[ "$asset" == *.apk ]]; then
-              gh release delete-asset latest "$asset" -y || true
-            fi
-          done
-
-      - name: Publish to Latest Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: FamiSpace Android (Latest)
-          make_latest: true
-          overwrite_files: true
-          files: app/build/outputs/apk/debug/*.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f latest "${{ github.sha }}"
+          git push -f origin latest
+          gh release delete latest -y 2>/dev/null || true
+          gh release create latest app/build/outputs/apk/debug/*.apk \
+            --title "FamiSpace Android (v1.0.${{ github.run_number }})" \
+            --notes "Automated build from \`${{ github.sha }}\` (run #${{ github.run_number }})." \
+            --latest

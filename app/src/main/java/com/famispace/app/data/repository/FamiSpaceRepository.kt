@@ -767,8 +767,14 @@ class FamiSpaceRepository(
     suspend fun getParentGlobalControls(): Result<GlobalParentalControlsDto> {
         return try {
             val res = api.getParentGlobalControls()
-            if (res.success && res.data != null) Result.success(res.data)
-            else Result.failure(Exception(res.message ?: "Failed to load global controls"))
+            if (res.success && res.data != null) {
+                if (res.data.parentPin.length == 4 && res.data.parentPin.all { it.isDigit() }) {
+                    preferences.parentPin = res.data.parentPin
+                }
+                Result.success(res.data)
+            } else {
+                Result.failure(Exception(res.message ?: "Failed to load global controls"))
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -842,9 +848,39 @@ class FamiSpaceRepository(
             val response = api.updateParentGlobalControls(controls)
             val body = response.body()
             if (response.isSuccessful && body?.success == true && body.data != null) {
+                if (body.data.parentPin.length == 4 && body.data.parentPin.all { it.isDigit() }) {
+                    preferences.parentPin = body.data.parentPin
+                }
                 Result.success(body.data)
             } else {
                 Result.failure(Exception(body?.message ?: "Failed to update global controls"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateParentPin(newPin: String): Result<String> {
+        val clean = newPin.trim()
+        if (clean.length != 4 || !clean.all { it.isDigit() }) {
+            return Result.failure(Exception("PIN must be 4 digits"))
+        }
+        preferences.parentPin = clean
+        val authHeader = resolveParentAuthHeader(true)
+        if (!preferences.isParentAccount() && authHeader == null) {
+            return Result.success(clean)
+        }
+        return try {
+            val currentRes = api.getParentGlobalControls(authHeader)
+            val base = currentRes.data ?: GlobalParentalControlsDto()
+            val updated = base.copy(parentPin = clean)
+            val response = api.updateParentGlobalControls(updated, authHeader)
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && body.data != null) {
+                preferences.parentPin = body.data.parentPin
+                Result.success(body.data.parentPin)
+            } else {
+                Result.failure(Exception(body?.message ?: "Failed to save PIN to server"))
             }
         } catch (e: Exception) {
             Result.failure(e)
