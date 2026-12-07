@@ -1850,6 +1850,7 @@ private fun AddChildAccountView(
                             val isSelected = selectedPlaylistIds.contains(pl.id)
                             val count = if (pl.videoCount > 0) pl.videoCount else pl.videoIds.size
                             val tagLine = pl.tags.take(3).joinToString(" · ") { "#$it" }
+                            val coverUrl = pl.thumbnailUrl.ifBlank { pl.previewVideos.firstOrNull()?.thumbnailUrl.orEmpty() }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1874,6 +1875,17 @@ private fun AddChildAccountView(
                                         }
                                     }
                                 )
+                                if (coverUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = coverUrl,
+                                        contentDescription = pl.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(width = 52.dp, height = 38.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = pl.title,
@@ -3509,6 +3521,7 @@ private fun CurateChildVideosView(
                 val isSelected = curatedPlaylistSet.contains(pl.id)
                 val count = if (pl.videoCount > 0) pl.videoCount else pl.videoIds.size
                 val previewTitles = pl.previewVideos.take(3).joinToString(" · ") { it.title }
+                val coverUrl = pl.thumbnailUrl.ifBlank { pl.previewVideos.firstOrNull()?.thumbnailUrl.orEmpty() }
                 Card(
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(
@@ -3522,6 +3535,17 @@ private fun CurateChildVideosView(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (coverUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = coverUrl,
+                                    contentDescription = pl.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(width = 64.dp, height = 48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                            }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = pl.title,
