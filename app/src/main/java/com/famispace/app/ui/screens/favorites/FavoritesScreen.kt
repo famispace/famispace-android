@@ -12,8 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.famispace.app.data.model.AgeRating
-import com.famispace.app.data.model.SourceType
 import com.famispace.app.data.model.Video
 import com.famispace.app.data.repository.FamiSpaceRepository
 import com.famispace.app.ui.components.VideoCard
@@ -67,28 +65,10 @@ fun FavoritesScreen(
             val serverHist = repository.getKidHistory().getOrDefault(emptyList())
             val localHist = histRes.getOrDefault(emptyList())
 
-            val mappedServer = serverHist.map { item ->
-                val resolvedId = item.videoId ?: item.youtubeVideoId?.let { "yt:$it" } ?: item.itemKey
-                Video(
-                    id = resolvedId,
-                    title = item.title,
-                    description = if (item.isApprovedSearch) "Parent-approved YouTube video" else "",
-                    sourceType = if (item.sourceType == "DIRECT") SourceType.DIRECT else SourceType.YOUTUBE,
-                    sourceUrl = item.sourceUrl,
-                    youtubeVideoId = item.youtubeVideoId,
-                    thumbnailUrl = item.thumbnailUrl,
-                    channelId = "",
-                    channelTitle = item.channelTitle,
-                    channelAvatar = "",
-                    category = if (item.isApprovedSearch) "Approved Search" else "History",
-                    ageRating = AgeRating.ALL
-                )
-            }
+            val mappedServer = serverHist.mapNotNull { it.toVideoOrNull() }
+            val mergedHistory = (mappedServer + localHist).distinctBy { it.id }
 
-            val seenIds = mappedServer.map { it.id }.toSet()
-            val mergedHistory = mappedServer + localHist.filter { it.id !in seenIds }
-
-            favoriteVideos = favRes.getOrDefault(emptyList())
+            favoriteVideos = favRes.getOrDefault(emptyList()).distinctBy { it.id }
             historyVideos = mergedHistory
             isLoading = false
         }

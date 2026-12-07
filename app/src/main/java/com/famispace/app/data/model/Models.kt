@@ -327,7 +327,42 @@ data class KidHistoryItem(
     @SerializedName("sourceUrl") val sourceUrl: String = "",
     @SerializedName("isApprovedSearch") val isApprovedSearch: Boolean = false,
     @SerializedName("watchedAt") val watchedAt: String = ""
-)
+) {
+    /**
+     * Converts this history item to a [Video] while guarding against fields that Gson may
+     * deserialize as null despite non-nullable Kotlin types.
+     */
+    fun toVideoOrNull(): Video? {
+        val safeVideoId = videoId?.takeIf { it.isNotBlank() }
+        val safeYtId = youtubeVideoId?.takeIf { it.isNotBlank() }
+        val safeItemKey = (itemKey as String?)?.takeIf { it.isNotBlank() }
+        val resolvedId = safeVideoId ?: safeYtId?.let { "yt:$it" } ?: safeItemKey ?: return null
+        val safeTitle = (title as String?)?.takeIf { it.isNotBlank() } ?: "Untitled Video"
+        val safeChannelTitle = (channelTitle as String?)?.takeIf { it.isNotBlank() } ?: "FamiSpace"
+        val safeThumb = (thumbnailUrl as String?)
+            ?: safeYtId?.let { "https://img.youtube.com/vi/$it/hqdefault.jpg" }
+            ?: ""
+        val safeSourceUrl = (sourceUrl as String?)
+            ?: safeYtId?.let { "https://www.youtube.com/watch?v=$it" }
+            ?: ""
+        val safeSourceType = if ((sourceType as String?) == "DIRECT") SourceType.DIRECT else SourceType.YOUTUBE
+
+        return Video(
+            id = resolvedId,
+            title = safeTitle,
+            description = if (isApprovedSearch) "Parent-approved YouTube video" else "",
+            sourceType = safeSourceType,
+            sourceUrl = safeSourceUrl,
+            youtubeVideoId = safeYtId,
+            thumbnailUrl = safeThumb,
+            channelId = "",
+            channelTitle = safeChannelTitle,
+            channelAvatar = "",
+            category = if (isApprovedSearch) "Approved Search" else "History",
+            ageRating = AgeRating.ALL
+        )
+    }
+}
 
 data class KidHistoryPostRequest(
     @SerializedName("itemKey") val itemKey: String,
@@ -464,11 +499,7 @@ data class ParentChildDto(
 )
 
 fun ParentChildDto.displaySubtitle(): String {
-    return if (isPasswordless || email.endsWith("@profiles.famispace.local", ignoreCase = true)) {
-        "Passwordless Profile"
-    } else {
-        email
-    }
+    return "Child Profile"
 }
 
 data class PairDeviceRequest(

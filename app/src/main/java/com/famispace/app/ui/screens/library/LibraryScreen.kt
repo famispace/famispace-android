@@ -64,27 +64,10 @@ fun LibraryScreen(
             val favRes = repository.getFavoriteVideos()
             val localHist = repository.getHistoryVideos().getOrDefault(emptyList())
             val serverHist = repository.getKidHistory().getOrDefault(emptyList())
-            val mappedServer = serverHist.map { item ->
-                val resolvedId = item.videoId ?: item.youtubeVideoId?.let { "yt:$it" } ?: item.itemKey
-                Video(
-                    id = resolvedId,
-                    title = item.title,
-                    description = if (item.isApprovedSearch) "Parent-approved YouTube video" else "",
-                    sourceType = if (item.sourceType == "DIRECT") SourceType.DIRECT else SourceType.YOUTUBE,
-                    sourceUrl = item.sourceUrl,
-                    youtubeVideoId = item.youtubeVideoId,
-                    thumbnailUrl = item.thumbnailUrl,
-                    channelId = "",
-                    channelTitle = item.channelTitle,
-                    channelAvatar = "",
-                    category = if (item.isApprovedSearch) "Approved Search" else "History",
-                    ageRating = AgeRating.ALL
-                )
-            }
-            val seenIds = mappedServer.map { it.id }.toSet()
-            playlists = plRes.getOrDefault(emptyList())
-            favoriteVideos = favRes.getOrDefault(emptyList())
-            historyVideos = mappedServer + localHist.filter { it.id !in seenIds }
+            val mappedServer = serverHist.mapNotNull { it.toVideoOrNull() }
+            playlists = plRes.getOrDefault(emptyList()).distinctBy { it.id }
+            favoriteVideos = favRes.getOrDefault(emptyList()).distinctBy { it.id }
+            historyVideos = (mappedServer + localHist).distinctBy { it.id }
             isLoading = false
         }
     }
