@@ -1067,6 +1067,7 @@ class FamiSpaceRepository(
         password: String? = null,
         ageRating: String,
         birthday: String? = null,
+        gender: String? = null,
         religion: String? = null,
         curatedPlaylistIds: List<String> = emptyList(),
         curatedChannelIds: List<String> = emptyList()
@@ -1080,6 +1081,7 @@ class FamiSpaceRepository(
                     name = name.trim(),
                     password = cleanPassword,
                     birthday = birthday?.trim()?.takeIf { it.isNotEmpty() },
+                    gender = gender?.trim()?.takeIf { it.isNotEmpty() },
                     ageRating = ageRating,
                     religion = religion?.trim()?.takeIf { it.isNotEmpty() && it != "NONE" },
                     curatedPlaylistIds = curatedPlaylistIds,

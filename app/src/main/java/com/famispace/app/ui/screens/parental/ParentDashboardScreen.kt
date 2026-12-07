@@ -131,7 +131,7 @@ fun ParentDashboardScreen(
         AddChildAccountView(
             repository = repository,
             onBack = { isAddingChild = false },
-            onSubmit = { name, ageRating, birthday, religion, curatedPlaylistIds, curatedChannelIds, onDone ->
+            onSubmit = { name, ageRating, birthday, gender, religion, curatedPlaylistIds, curatedChannelIds, onDone ->
                 scope.launch {
                     val res = repository.registerParentChild(
                         email = null,
@@ -139,6 +139,7 @@ fun ParentDashboardScreen(
                         password = null,
                         ageRating = ageRating,
                         birthday = birthday,
+                        gender = gender,
                         religion = religion,
                         curatedPlaylistIds = curatedPlaylistIds,
                         curatedChannelIds = curatedChannelIds
@@ -1473,6 +1474,7 @@ private fun AddChildAccountView(
         name: String,
         ageRating: String,
         birthday: String?,
+        gender: String?,
         religion: String?,
         curatedPlaylistIds: List<String>,
         curatedChannelIds: List<String>,
@@ -1482,6 +1484,7 @@ private fun AddChildAccountView(
     val context = LocalContext.current
     var name by remember { mutableStateOf("") }
     var birthday by remember { mutableStateOf("") }
+    var gender by remember { mutableStateOf<String?>(null) }
     var ageRating by remember { mutableStateOf("YOUNG_KIDS") }
     var religion by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
@@ -1716,6 +1719,31 @@ private fun AddChildAccountView(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 4.dp, top = 2.dp)
             )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Gender (Optional)",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        null to "Not set",
+                        "BOY" to "Boy",
+                        "GIRL" to "Girl",
+                        "OTHER" to "Other"
+                    ).forEach { (code, label) ->
+                        FilterChip(
+                            selected = gender == code,
+                            onClick = { gender = code },
+                            label = { Text(label, fontSize = 11.sp) }
+                        )
+                    }
+                }
+            }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -2022,6 +2050,7 @@ private fun AddChildAccountView(
                             name,
                             ageRating,
                             birthday.trim().ifBlank { null },
+                            gender,
                             religion,
                             selectedPlaylistIds.toList(),
                             selectedChannelIds.toList()
@@ -2054,6 +2083,7 @@ private fun EditChildControlsView(
     var dailyLimit by remember { mutableStateOf(child.dailyLimitMinutes.toString()) }
     var pin by remember { mutableStateOf(child.parentPin) }
     var ageRating by remember { mutableStateOf(child.ageRating) }
+    var gender by remember { mutableStateOf(child.gender) }
     var ytEnabled by remember { mutableStateOf(child.youtubeSearchEnabled) }
     var toddlerLoopMinutes by remember { mutableIntStateOf(child.toddlerLoopMinutes) }
     var toddlerCooldownMinutes by remember { mutableIntStateOf(child.toddlerCooldownMinutes) }
@@ -2095,6 +2125,7 @@ private fun EditChildControlsView(
                 "dailyLimitMinutes" to (dailyLimit.toIntOrNull() ?: globalControls.dailyLimitMinutes),
                 "parentPin" to pin,
                 "ageRating" to ageRating,
+                "gender" to gender,
                 "youtubeSearchEnabled" to if (ageRating == "TODDLER") false else ytEnabled,
                 "toddlerLoopMinutes" to toddlerLoopMinutes,
                 "toddlerCooldownMinutes" to toddlerCooldownMinutes,
@@ -2199,6 +2230,21 @@ private fun EditChildControlsView(
                     FilterChip(
                         selected = ageRating == code,
                         onClick = { ageRating = code },
+                        label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Text("Gender (Optional)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(null to "Not set", "BOY" to "Boy", "GIRL" to "Girl", "OTHER" to "Other").forEach { (code, label) ->
+                    FilterChip(
+                        selected = gender == code,
+                        onClick = { gender = code },
                         label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
                         modifier = Modifier.weight(1f)
                     )
