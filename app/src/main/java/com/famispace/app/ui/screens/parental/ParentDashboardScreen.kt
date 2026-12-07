@@ -1035,18 +1035,17 @@ private fun MyKidsTab(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val (avatarEmoji, avatarTint) = childDefaultAvatar(child.ageRating, child.gender)
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(CircleShape)
-                                .background(BlueSecondary.copy(alpha = 0.2f)),
+                                .background(avatarTint.copy(alpha = 0.2f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = child.name.firstOrNull()?.uppercaseChar()?.toString() ?: "K",
-                                fontWeight = FontWeight.Bold,
-                                color = BlueSecondary,
-                                fontSize = 18.sp
+                                text = avatarEmoji,
+                                fontSize = 22.sp
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
@@ -1883,13 +1882,7 @@ private fun AddChildAccountView(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        selectedPlaylistIds = if (isSelected) {
-                                            selectedPlaylistIds - pl.id
-                                        } else {
-                                            selectedPlaylistIds + pl.id
-                                        }
-                                    }
+                                    .clickable { previewingStarterPlaylist = pl }
                                     .padding(vertical = 4.dp, horizontal = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -1925,9 +1918,6 @@ private fun AddChildAccountView(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                }
-                                TextButton(onClick = { previewingStarterPlaylist = pl }) {
-                                    Text("Preview", fontSize = 12.sp)
                                 }
                             }
                         }
@@ -1969,13 +1959,7 @@ private fun AddChildAccountView(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        selectedChannelIds = if (isSelected) {
-                                            selectedChannelIds - ch.id
-                                        } else {
-                                            selectedChannelIds + ch.id
-                                        }
-                                    }
+                                    .clickable { previewingStarterChannel = ch }
                                     .padding(vertical = 4.dp, horizontal = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -1989,6 +1973,18 @@ private fun AddChildAccountView(
                                         }
                                     }
                                 )
+                                val chCoverUrl = ch.thumbnailUrl.ifBlank { ch.bannerUrl.orEmpty().ifBlank { ch.avatarUrl } }
+                                if (chCoverUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = chCoverUrl,
+                                        contentDescription = ch.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(width = 52.dp, height = 38.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = ch.name,
@@ -2000,9 +1996,6 @@ private fun AddChildAccountView(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                }
-                                TextButton(onClick = { previewingStarterChannel = ch }) {
-                                    Text("Preview", fontSize = 12.sp)
                                 }
                             }
                         }
@@ -3605,13 +3598,6 @@ private fun CurateChildVideosView(
                                 )
                             }
                             Spacer(modifier = Modifier.width(6.dp))
-                            OutlinedButton(
-                                onClick = { previewingPlaylist = pl },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text("Preview", fontSize = 12.sp)
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
                             if (isSelected) {
                                 OutlinedButton(
                                     onClick = {
@@ -3716,6 +3702,18 @@ private fun CurateChildVideosView(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                val chCoverUrl = ch.thumbnailUrl.ifBlank { ch.bannerUrl.orEmpty().ifBlank { ch.avatarUrl } }
+                                if (chCoverUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = chCoverUrl,
+                                        contentDescription = ch.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(width = 64.dp, height = 48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = ch.name,
@@ -3727,13 +3725,6 @@ private fun CurateChildVideosView(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = BlueSecondary
                                     )
-                                }
-                                Spacer(modifier = Modifier.width(6.dp))
-                                OutlinedButton(
-                                    onClick = { previewingChannel = ch },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                ) {
-                                    Text("Preview", fontSize = 12.sp)
                                 }
                                 Spacer(modifier = Modifier.width(6.dp))
                                 if (isSub) {
@@ -4396,6 +4387,31 @@ private fun VideoPreviewDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+    }
+}
+
+private fun childDefaultAvatar(ageRating: String?, gender: String?): Pair<String, Color> {
+    val age = ageRating?.uppercase() ?: "ALL"
+    val g = gender?.uppercase() ?: ""
+    return when (g) {
+        "BOY" -> when (age) {
+            "TODDLER" -> "👶" to Color(0xFF38BDF8)
+            "YOUNG_KIDS" -> "👦" to Color(0xFF60A5FA)
+            "OLDER_KIDS" -> "🧑" to Color(0xFF6366F1)
+            else -> "👦" to Color(0xFF38BDF8)
+        }
+        "GIRL" -> when (age) {
+            "TODDLER" -> "👶" to Color(0xFFF472B6)
+            "YOUNG_KIDS" -> "👧" to Color(0xFFC084FC)
+            "OLDER_KIDS" -> "👩" to Color(0xFFEC4899)
+            else -> "👧" to Color(0xFFF472B6)
+        }
+        else -> when (age) {
+            "TODDLER" -> "🧸" to Color(0xFFFBBF24)
+            "YOUNG_KIDS" -> "🧒" to Color(0xFF2DD4BF)
+            "OLDER_KIDS" -> "🌟" to Color(0xFF10B981)
+            else -> "🧒" to BlueSecondary
         }
     }
 }

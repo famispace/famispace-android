@@ -16,6 +16,7 @@ data class Channel(
     @SerializedName("description") val description: String,
     @SerializedName("avatarUrl") val avatarUrl: String,
     @SerializedName("bannerUrl") val bannerUrl: String? = null,
+    @SerializedName("thumbnailUrl") val thumbnailUrl: String = "",
     @SerializedName("category") val category: String,
     @SerializedName("ageRating") val ageRating: String = "ALL",
     @SerializedName("isVerified") val isVerified: Boolean = true,
