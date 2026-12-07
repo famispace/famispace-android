@@ -18,6 +18,8 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -107,6 +109,7 @@ fun ToddlerTvPlayerScreen(
     val context = LocalContext.current
     val activity = remember(context) { context.findToddlerActivity() }
     var isFullscreen by remember { mutableStateOf(false) }
+    var isPaused by remember { mutableStateOf(false) }
     var showRestartDialog by remember { mutableStateOf(false) }
     var restartKey by remember { mutableIntStateOf(0) }
 
@@ -230,16 +233,18 @@ fun ToddlerTvPlayerScreen(
                 val targetDuration = activeVideo.duration.coerceAtLeast(30)
                 while (phase == ToddlerTvPhase.PLAYING) {
                     delay(1000L)
-                    elapsedInVideo += 1
-                    sessionWatchedSeconds += 1
-                    prefs.toddlerSessionWatchedSeconds = sessionWatchedSeconds
-                    prefs.addUsedWatchTime(1)
+                    if (!isPaused) {
+                        elapsedInVideo += 1
+                        sessionWatchedSeconds += 1
+                        prefs.toddlerSessionWatchedSeconds = sessionWatchedSeconds
+                        prefs.addUsedWatchTime(1)
 
-                    if (elapsedInVideo >= targetDuration) {
-                        if (sessionWatchedSeconds >= loopBudgetSeconds) {
-                            phase = ToddlerTvPhase.SIGNOFF
-                        } else {
-                            phase = ToddlerTvPhase.BREATHER
+                        if (elapsedInVideo >= targetDuration) {
+                            if (sessionWatchedSeconds >= loopBudgetSeconds) {
+                                phase = ToddlerTvPhase.SIGNOFF
+                            } else {
+                                phase = ToddlerTvPhase.BREATHER
+                            }
                         }
                     }
                 }
@@ -252,6 +257,7 @@ fun ToddlerTvPlayerScreen(
                     (currentIndex + 1) % videos.size
                 }
                 delay(3500L)
+                isPaused = false
                 currentIndex = nextIdx
                 elapsedInVideo = 0
                 startOffsetForCurrentSlot = 0
@@ -470,12 +476,14 @@ fun ToddlerTvPlayerScreen(
                                     LockedYouTubePlayerComposable(
                                         videoId = currentVideo.youtubeVideoId,
                                         startSeconds = startOffsetForCurrentSlot.toFloat(),
+                                        isPaused = isPaused,
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 } else {
                                     LockedExoPlayerComposable(
                                         mediaUrl = currentVideo.sourceUrl,
                                         startPositionMs = startOffsetForCurrentSlot * 1000L,
+                                        isPaused = isPaused,
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 }
@@ -533,6 +541,21 @@ fun ToddlerTvPlayerScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
 
                                 IconButton(
+                                    onClick = { isPaused = !isPaused },
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(Color(0x88000000))
+                                ) {
+                                    Icon(
+                                        imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                        contentDescription = if (isPaused) "Play" else "Pause",
+                                        tint = Color.White
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                IconButton(
                                     onClick = { showRestartDialog = true },
                                     modifier = Modifier
                                         .clip(CircleShape)
@@ -540,7 +563,7 @@ fun ToddlerTvPlayerScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Refresh,
-                                        contentDescription = "Restart Video",
+                                        contentDescription = "Replay Video from Beginning",
                                         tint = Color.White
                                     )
                                 }
@@ -575,12 +598,14 @@ fun ToddlerTvPlayerScreen(
                                         LockedYouTubePlayerComposable(
                                             videoId = currentVideo.youtubeVideoId,
                                             startSeconds = startOffsetForCurrentSlot.toFloat(),
+                                            isPaused = isPaused,
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     } else {
                                         LockedExoPlayerComposable(
                                             mediaUrl = currentVideo.sourceUrl,
                                             startPositionMs = startOffsetForCurrentSlot * 1000L,
+                                            isPaused = isPaused,
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     }
@@ -647,15 +672,34 @@ fun ToddlerTvPlayerScreen(
 
                                     Spacer(modifier = Modifier.height(10.dp))
 
-                                    OutlinedButton(
-                                        onClick = { showRestartDialog = true },
+                                    Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PinkPrimary)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Icon(imageVector = Icons.Default.Refresh, contentDescription = null)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Restart Video from Beginning", fontWeight = FontWeight.Bold)
+                                        Button(
+                                            onClick = { isPaused = !isPaused },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                                contentDescription = null
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(if (isPaused) "Play" else "Pause", fontWeight = FontWeight.Bold)
+                                        }
+
+                                        OutlinedButton(
+                                            onClick = { showRestartDialog = true },
+                                            modifier = Modifier.weight(1.4f),
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PinkPrimary)
+                                        ) {
+                                            Icon(imageVector = Icons.Default.Refresh, contentDescription = null)
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Replay Video from Beginning", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
                                     }
                                 }
                             }
@@ -666,16 +710,17 @@ fun ToddlerTvPlayerScreen(
         }
     }
 
-    // Toddler Restart Confirmation Dialog
+    // Toddler Replay Confirmation Dialog
     if (showRestartDialog) {
         AlertDialog(
             onDismissRequest = { showRestartDialog = false },
-            title = { Text("Restart Video?", fontWeight = FontWeight.Bold) },
-            text = { Text("Do you want to play this video again from the beginning?") },
+            title = { Text("Replay Video?", fontWeight = FontWeight.Bold) },
+            text = { Text("Do you want to replay this video from the beginning?") },
             confirmButton = {
                 Button(
                     onClick = {
                         showRestartDialog = false
+                        isPaused = false
                         elapsedInVideo = 0
                         startOffsetForCurrentSlot = 0
                         restartKey += 1
@@ -690,7 +735,7 @@ fun ToddlerTvPlayerScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
                 ) {
-                    Text("Restart", fontWeight = FontWeight.Bold)
+                    Text("Replay", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

@@ -1985,7 +1985,7 @@ private fun AddChildAccountView(
                 }
             }
 
-            if (starterChannels.isNotEmpty()) {
+            if (ageRating != "TODDLER" && starterChannels.isNotEmpty()) {
                 val sortedChannels = starterChannels.sortedWith(
                     compareBy<Channel> {
                         val r = it.ageRating ?: "ALL"
@@ -3330,6 +3330,7 @@ private fun CurateChildVideosView(
         }
 
         val data = curationData
+        val isToddlerChild = (data?.childAgeRating ?: child.ageRating).equals("TODDLER", ignoreCase = true)
         val curatedPlaylistSet = data?.curatedPlaylistIds?.toSet().orEmpty()
         val curatedChannelSet = data?.curatedChannelIds?.toSet().orEmpty()
         val curatedVideoSet = data?.curatedVideoIds?.toSet().orEmpty()
@@ -3362,9 +3363,17 @@ private fun CurateChildVideosView(
                         )
                         Text(
                             text = if (totalVideos == 0) {
-                                "Choose playlists or channels below, or paste a YouTube/video link or pick from our safe catalog."
+                                if (isToddlerChild) {
+                                    "Choose pre-curated or custom Toddler TV channels below, or paste a video link."
+                                } else {
+                                    "Choose playlists or channels below, or paste a YouTube/video link or pick from our safe catalog."
+                                }
                             } else {
-                                "${curatedPlaylistSet.size} playlist(s) • ${curatedChannelSet.size} YouTube channel(s) • ${curatedVideoSet.size} individual video(s)"
+                                if (isToddlerChild) {
+                                    "${curatedPlaylistSet.size} Toddler TV channel(s) • ${curatedVideoSet.size} individual video(s)"
+                                } else {
+                                    "${curatedPlaylistSet.size} playlist(s) • ${curatedChannelSet.size} YouTube channel(s) • ${curatedVideoSet.size} individual video(s)"
+                                }
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
@@ -3598,12 +3607,20 @@ private fun CurateChildVideosView(
             item(key = "recommended_playlists_header") {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Recommended Playlists by Team FamiSpace",
+                        text = if (isToddlerChild) {
+                            "Pre-Curated Toddler TV Channels (Team FamiSpace)"
+                        } else {
+                            "Recommended Playlists by Team FamiSpace"
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Ready-made playlists already filled with vetted videos.",
+                        text = if (isToddlerChild) {
+                            "Ready-made calm Toddler TV channels curated by Team FamiSpace (or create your own in Curator Studio)."
+                        } else {
+                            "Ready-made playlists already filled with vetted videos."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -3727,7 +3744,7 @@ private fun CurateChildVideosView(
                     }
                 )
             )
-            if (recommendedChannels.isNotEmpty()) {
+            if (!isToddlerChild && recommendedChannels.isNotEmpty()) {
                 item(key = "recommended_channels_header") {
                     Column(
                         modifier = Modifier.padding(top = 6.dp),

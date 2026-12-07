@@ -385,12 +385,14 @@ fun LiveTvPlayerScreen(
 fun LockedYouTubePlayerComposable(
     videoId: String,
     startSeconds: Float,
+    isPaused: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     YouTubeIFramePlayer(
         videoId = videoId,
         controls = false,
         startSeconds = startSeconds.toInt().coerceAtLeast(0),
+        isPaused = isPaused,
         modifier = modifier
     )
 }
@@ -400,6 +402,7 @@ fun LockedYouTubePlayerComposable(
 fun LockedExoPlayerComposable(
     mediaUrl: String,
     startPositionMs: Long,
+    isPaused: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -409,8 +412,12 @@ fun LockedExoPlayerComposable(
             setMediaItem(mediaItem)
             seekTo(startPositionMs)
             prepare()
-            playWhenReady = true
+            playWhenReady = !isPaused
         }
+    }
+
+    LaunchedEffect(isPaused) {
+        if (isPaused) exoPlayer.pause() else exoPlayer.play()
     }
 
     DisposableEffect(mediaUrl, startPositionMs) {
