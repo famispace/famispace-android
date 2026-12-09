@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.famispace.app.data.repository.FamiSpaceRepository
+import com.famispace.app.ui.theme.GreenSuccess
 import com.famispace.app.ui.theme.PinkPrimary
 import kotlinx.coroutines.launch
 
@@ -315,35 +316,82 @@ fun ParentalSettingsScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text("Enabled TV Channels", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                    allTopics.forEach { topic ->
-                        val checked = topic in toddlerEnabledTopics
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    val next = if (checked && toddlerEnabledTopics.size > 1) {
-                                        toddlerEnabledTopics - topic
+                    val topicMeta = mapOf(
+                        "Music & Rhymes" to ("🎵" to "Songs & Rhymes"),
+                        "Animals & Nature" to ("🐶" to "Cute Animals"),
+                        "Learning & ABCs" to ("🔤" to "ABCs & Colors"),
+                        "Art & Crafts" to ("🎨" to "Colors & Play"),
+                        "Kids Yoga & Active" to ("🤸" to "Sing & Dance"),
+                        "Stories & Reading" to ("📖" to "Bedtime Stories"),
+                        "Cartoons & Fun" to ("🧸" to "Gentle Toons")
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        allTopics.forEach { topic ->
+                            val checked = topic in toddlerEnabledTopics
+                            val (emoji, displayTitle) = topicMeta[topic] ?: ("📺" to topic)
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        val next = if (checked && toddlerEnabledTopics.size > 1) {
+                                            toddlerEnabledTopics - topic
+                                        } else {
+                                            toddlerEnabledTopics + topic
+                                        }
+                                        toddlerEnabledTopics = next
+                                        prefs.toddlerEnabledTopics = allTopics.filter { it in next }
+                                    },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (checked) {
+                                        GreenSuccess.copy(alpha = 0.10f)
                                     } else {
-                                        toddlerEnabledTopics + topic
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                                     }
-                                    toddlerEnabledTopics = next
-                                    prefs.toddlerEnabledTopics = allTopics.filter { it in next }
-                                },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = checked,
-                                onCheckedChange = { isChecked ->
-                                    val next = if (!isChecked && toddlerEnabledTopics.size > 1) {
-                                        toddlerEnabledTopics - topic
-                                    } else if (isChecked) {
-                                        toddlerEnabledTopics + topic
-                                    } else toddlerEnabledTopics
-                                    toddlerEnabledTopics = next
-                                    prefs.toddlerEnabledTopics = allTopics.filter { it in next }
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 52.dp, height = 38.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color(0xFF202636)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(text = emoji, fontSize = 18.sp)
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = displayTitle,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = if (checked) "Shown in Toddler TV" else "Hidden",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (checked) GreenSuccess else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Checkbox(
+                                        checked = checked,
+                                        onCheckedChange = { isChecked ->
+                                            val next = if (!isChecked && toddlerEnabledTopics.size > 1) {
+                                                toddlerEnabledTopics - topic
+                                            } else if (isChecked) {
+                                                toddlerEnabledTopics + topic
+                                            } else toddlerEnabledTopics
+                                            toddlerEnabledTopics = next
+                                            prefs.toddlerEnabledTopics = allTopics.filter { it in next }
+                                        }
+                                    )
                                 }
-                            )
-                            Text(topic, style = MaterialTheme.typography.bodyMedium)
+                            }
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
