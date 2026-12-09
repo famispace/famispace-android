@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -1072,83 +1073,84 @@ private fun PictureTopicHomeContent(
                     }
                 }
             } else if (isToddler) {
-                val plRows = state.toddlerPlaylists.chunked(2)
-                if (plRows.isEmpty() && !state.isLoading) {
+                if (state.toddlerPlaylists.isEmpty() && !state.isLoading) {
                     item {
                         EmptyCuratedFeedCard(onParentLockClick = onParentLockClick)
                     }
                 }
-                items(plRows.size) { rowIndex ->
-                    val pair = plRows[rowIndex]
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                items(state.toddlerPlaylists, key = { "tod_pl_${it.id ?: it.topic}" }) { pl ->
+                    val coverImg: Any? = pl.thumbnailUrl?.takeIf { it.isNotBlank() }
+                        ?: pl.videos.firstOrNull()?.thumbnailUrl?.takeIf { it.isNotBlank() }
+                        ?: topicImageForCategory(pl.displayTitle, state.allVideos, true)
+                    val videoCount = pl.videos.size
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { selectedToddlerPlaylistId = pl.id ?: pl.topic },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                     ) {
-                        pair.forEachIndexed { colIndex, pl ->
-                            val accent = tileColors[(rowIndex * 2 + colIndex) % tileColors.size]
-                            val coverImg: Any? = pl.thumbnailUrl?.takeIf { it.isNotBlank() }
-                                ?: pl.videos.firstOrNull()?.thumbnailUrl?.takeIf { it.isNotBlank() }
-                                ?: topicImageForCategory(pl.displayTitle, state.allVideos, true)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Box(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .height(154.dp)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(MaterialTheme.colorScheme.surface)
-                                    .border(
-                                        width = 1.5.dp,
-                                        color = accent.copy(alpha = 0.65f),
-                                        shape = RoundedCornerShape(22.dp)
-                                    )
-                                    .clickable { selectedToddlerPlaylistId = pl.id ?: pl.topic }
+                                    .size(width = 100.dp, height = 64.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF202636)),
+                                contentAlignment = Alignment.Center
                             ) {
-                                AsyncImage(
-                                    model = coverImg,
-                                    contentDescription = pl.displayTitle,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                colors = listOf(
-                                                    Color.Black.copy(alpha = 0.0f),
-                                                    Color.Black.copy(alpha = 0.14f),
-                                                    Color.Black.copy(alpha = 0.78f)
-                                                )
-                                            )
-                                        )
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .padding(10.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Color.Black.copy(alpha = 0.55f))
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = pl.emoji.ifBlank { "📺" },
-                                        fontSize = 22.sp
+                                if (coverImg != null) {
+                                    AsyncImage(
+                                        model = coverImg,
+                                        contentDescription = pl.displayTitle,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.PlaylistPlay,
+                                        contentDescription = null,
+                                        tint = PinkPrimary,
+                                        modifier = Modifier.size(32.dp)
                                     )
                                 }
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .background(Color(0xCC000000), RoundedCornerShape(topStart = 6.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "$videoCount",
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(14.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = pl.displayTitle,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color.White,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomStart)
-                                        .padding(12.dp)
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = if (isToddlerCoolingDown) "$videoCount videos • Napping" else "$videoCount videos",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = BlueSecondary,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
-                        }
-                        if (pair.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }

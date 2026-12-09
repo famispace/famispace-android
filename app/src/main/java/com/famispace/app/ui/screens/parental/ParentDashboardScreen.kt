@@ -3254,6 +3254,7 @@ private fun CurateChildVideosView(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var curationData by remember { mutableStateOf<ChildCurationDataDto?>(null) }
 
+    var showAddUrlInput by remember { mutableStateOf(false) }
     var urlInput by remember { mutableStateOf("") }
     var titleInput by remember { mutableStateOf("") }
     var catalogQuery by remember { mutableStateOf("") }
@@ -3405,60 +3406,92 @@ private fun CurateChildVideosView(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = "Add an Individual Video",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        OutlinedTextField(
-                            value = urlInput,
-                            onValueChange = { urlInput = it },
-                            label = { Text("YouTube or video URL") },
-                            placeholder = { Text("https://youtube.com/watch?v=...") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            OutlinedTextField(
-                                value = titleInput,
-                                onValueChange = { titleInput = it },
-                                label = { Text("Title (optional)") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
+                            Text(
+                                text = "Add an Individual Video",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
                             )
-                            Button(
-                                onClick = {
-                                    val trimmedUrl = urlInput.trim()
-                                    if (trimmedUrl.isBlank()) {
-                                        errorMsg = "Please enter a video URL."
-                                        return@Button
-                                    }
-                                    isBusy = true
-                                    errorMsg = null
-                                    scope.launch {
-                                        repository.addChildCuratedVideo(
-                                            childId = child.id,
-                                            url = trimmedUrl,
-                                            title = titleInput.trim().ifBlank { null }
-                                        ).onSuccess {
-                                            urlInput = ""
-                                            titleInput = ""
-                                            Toast.makeText(context, "Video added for ${child.name}", Toast.LENGTH_SHORT).show()
-                                            reloadCuration(notifyParent = true)
-                                        }.onFailure { err ->
-                                            errorMsg = err.message ?: "Failed to add video"
-                                        }
-                                        isBusy = false
-                                    }
-                                },
-                                enabled = !isBusy,
-                                colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                            if (showAddUrlInput) {
+                                TextButton(
+                                    onClick = { showAddUrlInput = false },
+                                    enabled = !isBusy
+                                ) {
+                                    Text("Cancel")
+                                }
+                            } else {
+                                Button(
+                                    onClick = { showAddUrlInput = true },
+                                    enabled = !isBusy,
+                                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Add Video", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        if (showAddUrlInput) {
+                            OutlinedTextField(
+                                value = urlInput,
+                                onValueChange = { urlInput = it },
+                                label = { Text("YouTube or video URL") },
+                                placeholder = { Text("https://youtube.com/watch?v=...") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Add URL", fontWeight = FontWeight.Bold)
+                                OutlinedTextField(
+                                    value = titleInput,
+                                    onValueChange = { titleInput = it },
+                                    label = { Text("Title (optional)") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    onClick = {
+                                        val trimmedUrl = urlInput.trim()
+                                        if (trimmedUrl.isBlank()) {
+                                            errorMsg = "Please enter a video URL."
+                                            return@Button
+                                        }
+                                        isBusy = true
+                                        errorMsg = null
+                                        scope.launch {
+                                            repository.addChildCuratedVideo(
+                                                childId = child.id,
+                                                url = trimmedUrl,
+                                                title = titleInput.trim().ifBlank { null }
+                                            ).onSuccess {
+                                                urlInput = ""
+                                                titleInput = ""
+                                                showAddUrlInput = false
+                                                Toast.makeText(context, "Video added for ${child.name}", Toast.LENGTH_SHORT).show()
+                                                reloadCuration(notifyParent = true)
+                                            }.onFailure { err ->
+                                                errorMsg = err.message ?: "Failed to add video"
+                                            }
+                                            isBusy = false
+                                        }
+                                    },
+                                    enabled = !isBusy,
+                                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                                ) {
+                                    Text("Add URL", fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
 
