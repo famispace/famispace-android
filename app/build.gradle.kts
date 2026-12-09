@@ -15,6 +15,19 @@ android {
         versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 1
         versionName = (project.findProperty("appVersionName") as String?) ?: "1.0.0"
 
+        val gitHash = try {
+            providers.exec {
+                commandLine("git", "rev-parse", "--short", "HEAD")
+            }.standardOutput.asText.get().trim().ifEmpty { "dev" }
+        } catch (_: Exception) { "dev" }
+        val gitTime = try {
+            providers.exec {
+                commandLine("git", "log", "-1", "--format=%cd", "--date=format:%m-%d %H:%M")
+            }.standardOutput.asText.get().trim()
+        } catch (_: Exception) { "" }
+        buildConfigField("String", "GIT_COMMIT_HASH", "\"$gitHash\"")
+        buildConfigField("String", "GIT_COMMIT_TIME", "\"$gitTime\"")
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
@@ -39,6 +52,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     applicationVariants.all {
         val variant = this

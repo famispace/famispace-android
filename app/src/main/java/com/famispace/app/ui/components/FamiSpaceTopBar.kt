@@ -15,9 +15,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.famispace.app.BuildConfig
 import com.famispace.app.R
 import com.famispace.app.ui.theme.PinkPrimary
 
@@ -59,6 +62,21 @@ fun FamiSpaceTopBar(
                     fontSize = 20.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+
+                val devBuildLabel = listOf(BuildConfig.GIT_COMMIT_HASH, BuildConfig.GIT_COMMIT_TIME)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+                if (devBuildLabel.isNotBlank()) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = devBuildLabel,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
                 if (!isToddler && childName.isNotBlank()) {
                     Spacer(modifier = Modifier.width(8.dp))
