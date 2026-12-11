@@ -3682,29 +3682,29 @@ private fun CurateChildVideosView(
                                 )
                             }
                             Spacer(modifier = Modifier.width(6.dp))
-                            if (isSelected) {
-                                val isTv = pl.mode.equals("TV", ignoreCase = true) || (pl.mode.isBlank() && isToddlerChild)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            isBusy = true
-                                            val nextMode = if (isTv) "ON_DEMAND" else "TV"
-                                            scope.launch {
-                                                repository.setChildPlaylistMode(child.id, pl.id, nextMode)
-                                                    .onSuccess { reloadCuration(notifyParent = true) }
-                                                    .onFailure { err -> errorMsg = err.message }
-                                                isBusy = false
-                                            }
-                                        },
-                                        enabled = !isBusy,
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = if (isTv) "📺 TV" else "🎬 On-Demand",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
+                            val isTv = pl.mode.equals("TV", ignoreCase = true) || (pl.mode.isBlank() && isToddlerChild)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedButton(
+                                    onClick = {
+                                        isBusy = true
+                                        val nextMode = if (isTv) "ON_DEMAND" else "TV"
+                                        scope.launch {
+                                            repository.setChildPlaylistMode(child.id, pl.id, nextMode)
+                                                .onSuccess { reloadCuration(notifyParent = true) }
+                                                .onFailure { err -> errorMsg = err.message }
+                                            isBusy = false
+                                        }
+                                    },
+                                    enabled = !isBusy,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = if (isTv) "📺 TV" else "🎬 On-Demand",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                if (isSelected) {
                                     OutlinedButton(
                                         onClick = {
                                             isBusy = true
@@ -3719,22 +3719,22 @@ private fun CurateChildVideosView(
                                     ) {
                                         Text("✓ Added", color = GreenSuccess, fontWeight = FontWeight.Bold)
                                     }
-                                }
-                            } else {
-                                Button(
-                                    onClick = {
-                                        isBusy = true
-                                        scope.launch {
-                                            repository.toggleChildPlaylist(child.id, pl.id, add = true)
-                                                .onSuccess { reloadCuration(notifyParent = true) }
-                                                .onFailure { err -> errorMsg = err.message }
-                                            isBusy = false
-                                        }
-                                    },
-                                    enabled = !isBusy,
-                                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
-                                ) {
-                                    Text("+ Choose", fontWeight = FontWeight.Bold)
+                                } else {
+                                    Button(
+                                        onClick = {
+                                            isBusy = true
+                                            scope.launch {
+                                                repository.toggleChildPlaylist(child.id, pl.id, add = true)
+                                                    .onSuccess { reloadCuration(notifyParent = true) }
+                                                    .onFailure { err -> errorMsg = err.message }
+                                                isBusy = false
+                                            }
+                                        },
+                                        enabled = !isBusy,
+                                        colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                                    ) {
+                                        Text("+ Choose", fontWeight = FontWeight.Bold)
+                                    }
                                 }
                             }
                         }
@@ -3874,23 +3874,21 @@ private fun CurateChildVideosView(
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                            if (isSelected) {
-                                OutlinedButton(
-                                    onClick = {
-                                        isBusy = true
-                                        val nextMode = if (isTv) "ON_DEMAND" else "TV"
-                                        scope.launch {
-                                            repository.setChildPlaylistMode(child.id, pl.id, nextMode)
-                                                .onSuccess { reloadCuration(notifyParent = true) }
-                                                .onFailure { err -> errorMsg = err.message }
-                                            isBusy = false
-                                        }
-                                    },
-                                    enabled = !isBusy,
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                ) {
-                                    Text(if (isTv) "📺 TV" else "🎬 On-Demand", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                }
+                            OutlinedButton(
+                                onClick = {
+                                    isBusy = true
+                                    val nextMode = if (isTv) "ON_DEMAND" else "TV"
+                                    scope.launch {
+                                        repository.setChildPlaylistMode(child.id, pl.id, nextMode)
+                                            .onSuccess { reloadCuration(notifyParent = true) }
+                                            .onFailure { err -> errorMsg = err.message }
+                                        isBusy = false
+                                    }
+                                },
+                                enabled = !isBusy,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(if (isTv) "📺 TV" else "🎬 On-Demand", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                             OutlinedButton(
                                 onClick = {
