@@ -960,7 +960,7 @@ private fun PictureTopicHomeContent(
                         .padding(bottom = 4.dp)
                 ) {
                     Text(
-                        text = if (isToddler) "Toddler Playlists 📺" else "Pick a Topic",
+                        text = if (isToddler) "Playlists 📺" else "Pick a Topic",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onBackground

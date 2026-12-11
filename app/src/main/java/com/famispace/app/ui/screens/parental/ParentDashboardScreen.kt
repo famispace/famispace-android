@@ -2363,83 +2363,6 @@ private fun EditChildControlsView(
                     }
                 }
 
-                Text("Enabled TV Channels", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                val topicMeta = mapOf(
-                    "Music & Rhymes" to ("🎵" to "Songs & Rhymes"),
-                    "Animals & Nature" to ("🐶" to "Cute Animals"),
-                    "Learning & ABCs" to ("🔤" to "ABCs & Colors"),
-                    "Art & Crafts" to ("🎨" to "Colors & Play"),
-                    "Kids Yoga & Active" to ("🤸" to "Sing & Dance"),
-                    "Stories & Reading" to ("📖" to "Bedtime Stories"),
-                    "Cartoons & Fun" to ("🧸" to "Gentle Toons")
-                )
-                allToddlerTopics.forEach { topic ->
-                    val checked = topic in enabledTopics
-                    val (emoji, displayTitle) = topicMeta[topic] ?: ("📺" to topic)
-                    val toggleTopic = {
-                        enabledTopics = if (checked && enabledTopics.size > 1) {
-                            enabledTopics - topic
-                        } else {
-                            enabledTopics + topic
-                        }
-                    }
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { toggleTopic() },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (checked) {
-                                GreenSuccess.copy(alpha = 0.10f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                            }
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 52.dp, height = 38.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFF202636)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(text = emoji, fontSize = 18.sp)
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = displayTitle,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = if (checked) "Shown in Toddler TV" else "Hidden",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (checked) GreenSuccess else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Checkbox(
-                                checked = checked,
-                                onCheckedChange = { next ->
-                                    enabledTopics = if (!next && enabledTopics.size > 1) {
-                                        enabledTopics - topic
-                                    } else if (next) {
-                                        enabledTopics + topic
-                                    } else enabledTopics
-                                }
-                            )
-                        }
-                    }
-                }
-
                 OutlinedButton(
                     onClick = {
                         isSaving = true
@@ -3758,19 +3681,42 @@ private fun CurateChildVideosView(
                             }
                             Spacer(modifier = Modifier.width(6.dp))
                             if (isSelected) {
-                                OutlinedButton(
-                                    onClick = {
-                                        isBusy = true
-                                        scope.launch {
-                                            repository.toggleChildPlaylist(child.id, pl.id, add = false)
-                                                .onSuccess { reloadCuration(notifyParent = true) }
-                                                .onFailure { err -> errorMsg = err.message }
-                                            isBusy = false
-                                        }
-                                    },
-                                    enabled = !isBusy
-                                ) {
-                                    Text("✓ Added", color = GreenSuccess, fontWeight = FontWeight.Bold)
+                                val isTv = pl.mode.equals("TV", ignoreCase = true) || (pl.mode.isBlank() && isToddlerChild)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            isBusy = true
+                                            val nextMode = if (isTv) "ON_DEMAND" else "TV"
+                                            scope.launch {
+                                                repository.setChildPlaylistMode(child.id, pl.id, nextMode)
+                                                    .onSuccess { reloadCuration(notifyParent = true) }
+                                                    .onFailure { err -> errorMsg = err.message }
+                                                isBusy = false
+                                            }
+                                        },
+                                        enabled = !isBusy,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isTv) "📺 TV" else "🎬 On-Demand",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            isBusy = true
+                                            scope.launch {
+                                                repository.toggleChildPlaylist(child.id, pl.id, add = false)
+                                                    .onSuccess { reloadCuration(notifyParent = true) }
+                                                    .onFailure { err -> errorMsg = err.message }
+                                                isBusy = false
+                                            }
+                                        },
+                                        enabled = !isBusy
+                                    ) {
+                                        Text("✓ Added", color = GreenSuccess, fontWeight = FontWeight.Bold)
+                                    }
                                 }
                             } else {
                                 Button(

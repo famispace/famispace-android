@@ -260,6 +260,13 @@ interface FamiSpaceApiService {
         @Path("playlistId") playlistId: String
     ): Response<ApiResponse<ChildPlaylistMutationDto>>
 
+    @PUT("parent/children/{childId}/playlists/{playlistId}/mode")
+    suspend fun setChildPlaylistMode(
+        @Path("childId") childId: String,
+        @Path("playlistId") playlistId: String,
+        @Body body: Map<String, String>
+    ): Response<ApiResponse<Any>>
+
     @POST("parent/children/{childId}/channels/{channelId}")
     suspend fun addChildChannel(
         @Path("childId") childId: String,

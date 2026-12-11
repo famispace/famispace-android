@@ -1214,6 +1214,24 @@ class FamiSpaceRepository(
         }
     }
 
+    suspend fun setChildPlaylistMode(
+        childId: String,
+        playlistId: String,
+        mode: String
+    ): Result<Unit> {
+        return try {
+            val response = api.setChildPlaylistMode(childId, playlistId, mapOf("mode" to mode))
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true) {
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception(body?.message ?: "Failed to update playlist mode"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun toggleChildChannel(
         childId: String,
         channelId: String,
