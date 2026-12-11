@@ -3749,8 +3749,9 @@ private fun CurateChildVideosView(
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
+                                val plModeLabel = if (pl.mode.equals("TV", ignoreCase = true) || pl.ageRating.equals("TODDLER", ignoreCase = true)) "TV Mode" else "On-Demand"
                                 Text(
-                                    text = "$count videos • ${pl.ageRating.replace('_', ' ')}",
+                                    text = "$count videos • ${pl.ageRating.replace('_', ' ')} • $plModeLabel",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = BlueSecondary
                                 )

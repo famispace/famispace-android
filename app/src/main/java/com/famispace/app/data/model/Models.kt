@@ -77,6 +77,7 @@ data class Playlist(
     @SerializedName("ownerId") val ownerId: String? = null,
     @SerializedName("ownerName") val ownerName: String? = null,
     @SerializedName("isRecommended") val isRecommended: Boolean = false,
+    @SerializedName("mode") val mode: String = "ON_DEMAND",
     @SerializedName("videoCount") val videoCount: Int = 0,
     @SerializedName("previewVideos") val previewVideos: List<PlaylistPreviewVideoDto> = emptyList()
 )
@@ -175,6 +176,7 @@ data class ToddlerTvChannelLoopDto(
     @SerializedName("displayTitle") val displayTitle: String,
     @SerializedName("emoji") val emoji: String = "📺",
     @SerializedName("thumbnailUrl") val thumbnailUrl: String? = null,
+    @SerializedName("mode") val mode: String = "TV",
     @SerializedName("videos") val videos: List<Video> = emptyList(),
     @SerializedName("weekNumber") val weekNumber: Int = 0
 )

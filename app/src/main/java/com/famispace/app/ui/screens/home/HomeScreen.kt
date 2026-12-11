@@ -1083,10 +1083,18 @@ private fun PictureTopicHomeContent(
                         ?: pl.videos.firstOrNull()?.thumbnailUrl?.takeIf { it.isNotBlank() }
                         ?: topicImageForCategory(pl.displayTitle, state.allVideos, true)
                     val videoCount = pl.videos.size
+                    val isTvMode = !pl.mode.equals("ON_DEMAND", ignoreCase = true)
+                    val modeBadge = if (isTvMode) "📺 TV Mode" else "🎬 On-Demand"
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { selectedToddlerPlaylistId = pl.id ?: pl.topic },
+                            .clickable {
+                                if (isTvMode && !isToddlerCoolingDown && pl.videos.isNotEmpty()) {
+                                    onToddlerChannelClick(pl.id ?: pl.topic)
+                                } else {
+                                    selectedToddlerPlaylistId = pl.id ?: pl.topic
+                                }
+                            },
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                     ) {
@@ -1145,7 +1153,11 @@ private fun PictureTopicHomeContent(
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = if (isToddlerCoolingDown) "$videoCount videos • Napping" else "$videoCount videos",
+                                    text = if (isToddlerCoolingDown) {
+                                        "$videoCount videos • $modeBadge • Napping"
+                                    } else {
+                                        "$videoCount videos • $modeBadge"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = BlueSecondary,
                                     fontWeight = FontWeight.SemiBold
