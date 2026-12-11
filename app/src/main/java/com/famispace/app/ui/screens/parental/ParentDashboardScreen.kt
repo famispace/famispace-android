@@ -3234,6 +3234,8 @@ private fun CurateChildVideosView(
     var previewingPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var previewingChannel by remember { mutableStateOf<Channel?>(null) }
     var previewingVideo by remember { mutableStateOf<Video?>(null) }
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var editingThumbnailPlaylist by remember { mutableStateOf<Playlist?>(null) }
 
     fun reloadCuration(notifyParent: Boolean = false) {
         scope.launch {
@@ -3772,6 +3774,151 @@ private fun CurateChildVideosView(
                     }
                 )
             )
+            item(key = "parent_custom_playlists_header") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Your Custom Playlists",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Create your own playlists and optionally publish them for other parents.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Button(
+                        onClick = { showCreatePlaylistDialog = true },
+                        enabled = !isBusy,
+                        colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("+ Create", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            val parentCustom = data?.parentPlaylists.orEmpty()
+            items(parentCustom, key = { "par_${it.id}" }) { pl ->
+                val isSelected = curatedPlaylistSet.contains(pl.id)
+                val isPublished = pl.isRecommended
+                val count = if (pl.videoCount > 0) pl.videoCount else pl.videoIds.size
+                val coverUrl = pl.thumbnailUrl.ifBlank { pl.previewVideos.firstOrNull()?.thumbnailUrl.orEmpty() }
+                val isTv = pl.mode.equals("TV", ignoreCase = true) || (pl.mode.isBlank() && isToddlerChild)
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isSelected) GreenSuccess.copy(alpha = 0.09f) else MaterialTheme.colorScheme.surface
+                    ),
+                    modifier = Modifier.clickable { previewingPlaylist = pl }
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (coverUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = coverUrl,
+                                    contentDescription = pl.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(width = 64.dp, height = 48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = pl.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "$count videos • ${if (isTv) "TV Mode" else "On-Demand"} • ${if (isPublished) "🌐 Published" else "🔒 Private"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BlueSecondary
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    isBusy = true
+                                    scope.launch {
+                                        repository.toggleChildPlaylist(child.id, pl.id, add = !isSelected)
+                                            .onSuccess { reloadCuration(notifyParent = true) }
+                                            .onFailure { err -> errorMsg = err.message }
+                                        isBusy = false
+                                    }
+                                },
+                                enabled = !isBusy,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = if (isSelected) "✓ Added" else "+ Choose",
+                                    fontSize = 11.sp,
+                                    color = if (isSelected) GreenSuccess else PinkPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (isSelected) {
+                                OutlinedButton(
+                                    onClick = {
+                                        isBusy = true
+                                        val nextMode = if (isTv) "ON_DEMAND" else "TV"
+                                        scope.launch {
+                                            repository.setChildPlaylistMode(child.id, pl.id, nextMode)
+                                                .onSuccess { reloadCuration(notifyParent = true) }
+                                                .onFailure { err -> errorMsg = err.message }
+                                            isBusy = false
+                                        }
+                                    },
+                                    enabled = !isBusy,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(if (isTv) "📺 TV" else "🎬 On-Demand", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    isBusy = true
+                                    scope.launch {
+                                        repository.updateParentPlaylist(pl.id, isPublished = !isPublished)
+                                            .onSuccess { reloadCuration(notifyParent = true) }
+                                            .onFailure { err -> errorMsg = err.message }
+                                        isBusy = false
+                                    }
+                                },
+                                enabled = !isBusy,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(if (isPublished) "Unpublish" else "Publish", fontSize = 11.sp)
+                            }
+                            OutlinedButton(
+                                onClick = { editingThumbnailPlaylist = pl },
+                                enabled = !isBusy,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text("Thumb", fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
             if (!isToddlerChild && recommendedChannels.isNotEmpty()) {
                 item(key = "recommended_channels_header") {
                     Column(
@@ -3895,6 +4042,184 @@ private fun CurateChildVideosView(
                 }
             },
             onDismiss = { previewingChannel = null }
+        )
+    }
+
+    if (showCreatePlaylistDialog) {
+        val candidateVideos = curationData?.addedVideos.orEmpty()
+        var newTitle by remember { mutableStateOf("") }
+        var newThumb by remember { mutableStateOf("") }
+        var newMode by remember { mutableStateOf(if ((curationData?.childAgeRating ?: child.ageRating).equals("TODDLER", ignoreCase = true)) "TV" else "ON_DEMAND") }
+        var newPublish by remember { mutableStateOf(false) }
+        var selectedVideoIds by remember { mutableStateOf(candidateVideos.map { it.id }.toSet()) }
+
+        AlertDialog(
+            onDismissRequest = { if (!isBusy) showCreatePlaylistDialog = false },
+            title = { Text("Create Custom Playlist", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = newTitle,
+                        onValueChange = { newTitle = it },
+                        label = { Text("Playlist title") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newThumb,
+                        onValueChange = { newThumb = it },
+                        label = { Text("Thumbnail URL (optional)") },
+                        placeholder = { Text("https://...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = newMode == "TV",
+                            onClick = { newMode = "TV" },
+                            label = { Text("📺 TV Mode") }
+                        )
+                        FilterChip(
+                            selected = newMode == "ON_DEMAND",
+                            onClick = { newMode = "ON_DEMAND" },
+                            label = { Text("🎬 On-Demand") }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { newPublish = !newPublish },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = newPublish, onCheckedChange = { newPublish = it })
+                        Text("Publish for other parents", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (candidateVideos.isEmpty()) {
+                        Text(
+                            text = "Add at least 1 individual video first to include it in your playlist.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Text("Videos (${selectedVideoIds.size} selected)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        candidateVideos.forEach { vid ->
+                            val checked = vid.id in selectedVideoIds
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedVideoIds = if (checked) selectedVideoIds - vid.id else selectedVideoIds + vid.id
+                                    },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { next ->
+                                        selectedVideoIds = if (next) selectedVideoIds + vid.id else selectedVideoIds - vid.id
+                                    }
+                                )
+                                Text(
+                                    text = vid.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val cleanTitle = newTitle.trim()
+                        if (cleanTitle.isBlank()) {
+                            errorMsg = "Playlist title is required."
+                            return@Button
+                        }
+                        if (selectedVideoIds.isEmpty()) {
+                            errorMsg = "Select at least 1 video."
+                            return@Button
+                        }
+                        isBusy = true
+                        scope.launch {
+                            repository.createParentPlaylist(
+                                title = cleanTitle,
+                                thumbnailUrl = newThumb.trim().ifBlank { null },
+                                ageRating = curationData?.childAgeRating ?: child.ageRating,
+                                mode = newMode,
+                                isPublished = newPublish,
+                                videoIds = selectedVideoIds.toList()
+                            ).onSuccess { created ->
+                                repository.toggleChildPlaylist(child.id, created.id, add = true)
+                                showCreatePlaylistDialog = false
+                                Toast.makeText(context, "Playlist created!", Toast.LENGTH_SHORT).show()
+                                reloadCuration(notifyParent = true)
+                            }.onFailure { err ->
+                                errorMsg = err.message ?: "Failed to create playlist"
+                            }
+                            isBusy = false
+                        }
+                    },
+                    enabled = !isBusy && candidateVideos.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                ) {
+                    Text("Create")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreatePlaylistDialog = false }, enabled = !isBusy) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    editingThumbnailPlaylist?.let { targetPl ->
+        var thumbInput by remember(targetPl.id) { mutableStateOf(targetPl.thumbnailUrl) }
+        AlertDialog(
+            onDismissRequest = { if (!isBusy) editingThumbnailPlaylist = null },
+            title = { Text("Update Playlist Thumbnail", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = thumbInput,
+                    onValueChange = { thumbInput = it },
+                    label = { Text("Thumbnail URL") },
+                    placeholder = { Text("https://...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        isBusy = true
+                        scope.launch {
+                            repository.updateParentPlaylist(targetPl.id, thumbnailUrl = thumbInput.trim())
+                                .onSuccess {
+                                    editingThumbnailPlaylist = null
+                                    Toast.makeText(context, "Thumbnail updated!", Toast.LENGTH_SHORT).show()
+                                    reloadCuration(notifyParent = true)
+                                }.onFailure { err ->
+                                    errorMsg = err.message ?: "Only the owner can change the thumbnail"
+                                }
+                            isBusy = false
+                        }
+                    },
+                    enabled = !isBusy,
+                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingThumbnailPlaylist = null }, enabled = !isBusy) {
+                    Text("Cancel")
+                }
+            }
         )
     }
 

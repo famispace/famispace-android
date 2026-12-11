@@ -267,6 +267,17 @@ interface FamiSpaceApiService {
         @Body body: Map<String, String>
     ): Response<ApiResponse<Any>>
 
+    @POST("parent/playlists")
+    suspend fun createParentPlaylist(
+        @Body body: Map<String, @JvmSuppressWildcards Any>
+    ): Response<ApiResponse<Playlist>>
+
+    @PUT("parent/playlists/{playlistId}")
+    suspend fun updateParentPlaylist(
+        @Path("playlistId") playlistId: String,
+        @Body body: Map<String, @JvmSuppressWildcards Any>
+    ): Response<ApiResponse<Playlist>>
+
     @POST("parent/children/{childId}/channels/{channelId}")
     suspend fun addChildChannel(
         @Path("childId") childId: String,

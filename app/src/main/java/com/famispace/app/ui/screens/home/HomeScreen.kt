@@ -1079,9 +1079,8 @@ private fun PictureTopicHomeContent(
                     }
                 }
                 items(state.toddlerPlaylists, key = { "tod_pl_${it.id ?: it.topic}" }) { pl ->
-                    val coverImg: Any? = pl.thumbnailUrl?.takeIf { it.isNotBlank() }
+                    val coverImg: String? = pl.thumbnailUrl?.takeIf { it.isNotBlank() }
                         ?: pl.videos.firstOrNull()?.thumbnailUrl?.takeIf { it.isNotBlank() }
-                        ?: topicImageForCategory(pl.displayTitle, state.allVideos, true)
                     val videoCount = pl.videos.size
                     val isTvMode = !pl.mode.equals("ON_DEMAND", ignoreCase = true)
                     val modeBadge = if (isTvMode) "📺 TV Mode" else "🎬 On-Demand"
@@ -1098,17 +1097,12 @@ private fun PictureTopicHomeContent(
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Box(
                                 modifier = Modifier
-                                    .size(width = 100.dp, height = 64.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF202636)),
+                                    .fillMaxWidth()
+                                    .aspectRatio(16f / 9f)
+                                    .background(Color(0xFF0F172A)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (coverImg != null) {
@@ -1123,17 +1117,48 @@ private fun PictureTopicHomeContent(
                                         imageVector = Icons.Default.PlaylistPlay,
                                         contentDescription = null,
                                         tint = PinkPrimary,
-                                        modifier = Modifier.size(32.dp)
+                                        modifier = Modifier.size(48.dp)
                                     )
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .background(Color(0xCC000000), RoundedCornerShape(topStart = 6.dp))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .align(Alignment.TopStart)
+                                        .padding(8.dp)
+                                        .background(Color(0xD10F172A), RoundedCornerShape(99.dp))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
                                 ) {
                                     Text(
-                                        text = "$videoCount",
+                                        text = if (isTvMode) "📺 TV" else "🎬 On-Demand",
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                if (isToddlerCoolingDown) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(8.dp)
+                                            .background(Color(0xDB0F172A), RoundedCornerShape(99.dp))
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = "😴 Napping",
+                                            color = Color(0xFF93C5FD),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(8.dp)
+                                        .background(Color(0xD10F172A), RoundedCornerShape(99.dp))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = "$videoCount video${if (videoCount == 1) "" else "s"}",
                                         color = Color.White,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
@@ -1141,23 +1166,21 @@ private fun PictureTopicHomeContent(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.width(14.dp))
-
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 Text(
                                     text = pl.displayTitle,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = if (isToddlerCoolingDown) {
-                                        "$videoCount videos • $modeBadge • Napping"
-                                    } else {
-                                        "$videoCount videos • $modeBadge"
-                                    },
+                                    text = "$videoCount video${if (videoCount == 1) "" else "s"} • $modeBadge",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = BlueSecondary,
                                     fontWeight = FontWeight.SemiBold

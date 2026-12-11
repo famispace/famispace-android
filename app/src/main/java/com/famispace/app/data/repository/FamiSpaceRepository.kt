@@ -1232,6 +1232,58 @@ class FamiSpaceRepository(
         }
     }
 
+    suspend fun createParentPlaylist(
+        title: String,
+        thumbnailUrl: String?,
+        ageRating: String,
+        mode: String,
+        isPublished: Boolean,
+        videoIds: List<String>
+    ): Result<Playlist> {
+        return try {
+            val payload = mutableMapOf<String, Any>(
+                "title" to title,
+                "ageRating" to ageRating,
+                "mode" to mode,
+                "isPublished" to isPublished,
+                "videoIds" to videoIds
+            )
+            if (!thumbnailUrl.isNullOrBlank()) {
+                payload["thumbnailUrl"] = thumbnailUrl.trim()
+            }
+            val response = api.createParentPlaylist(payload)
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && body.data != null) {
+                Result.success(body.data)
+            } else {
+                Result.failure(Exception(body?.message ?: "Failed to create playlist"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateParentPlaylist(
+        playlistId: String,
+        thumbnailUrl: String? = null,
+        isPublished: Boolean? = null
+    ): Result<Playlist> {
+        return try {
+            val payload = mutableMapOf<String, Any>()
+            if (thumbnailUrl != null) payload["thumbnailUrl"] = thumbnailUrl.trim()
+            if (isPublished != null) payload["isPublished"] = isPublished
+            val response = api.updateParentPlaylist(playlistId, payload)
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && body.data != null) {
+                Result.success(body.data)
+            } else {
+                Result.failure(Exception(body?.message ?: "Only the playlist owner can update this playlist"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun toggleChildChannel(
         childId: String,
         channelId: String,
