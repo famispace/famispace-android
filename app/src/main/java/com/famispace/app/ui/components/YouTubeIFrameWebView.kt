@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -116,9 +117,19 @@ fun YouTubeIFramePlayer(
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
                 setBackgroundColor(Color.BLACK)
+                keepScreenOn = true
+                isFocusable = true
+                isFocusableInTouchMode = true
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                val webView = this
+                CookieManager.getInstance().apply {
+                    setAcceptCookie(true)
+                    setAcceptThirdPartyCookies(webView, true)
+                }
                 settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
+                    databaseEnabled = true
                     mediaPlaybackRequiresUserGesture = false
                     loadWithOverviewMode = true
                     useWideViewPort = true
@@ -179,15 +190,6 @@ fun YouTubeIFramePlayer(
                     },
                     "FamiSpaceBridge"
                 )
-                val origin = "https://${ctx.packageName}"
-                loadedConfigKey = "$videoId:$startSeconds:$controls"
-                val html = buildYouTubeEmbedHtml(
-                    videoId = videoId,
-                    origin = origin,
-                    controls = if (controls) 1 else 0,
-                    startSeconds = startSeconds.coerceAtLeast(0)
-                )
-                loadDataWithBaseURL(origin, html, "text/html", "utf-8", null)
             }
         },
         onRelease = { view ->

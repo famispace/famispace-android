@@ -5,8 +5,10 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.net.Uri
+import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import com.famispace.app.R
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.core.view.WindowCompat
@@ -645,12 +647,12 @@ fun ExoPlayerComposable(
 ) {
     val context = LocalContext.current
     val latestOnVideoEnded by rememberUpdatedState(onVideoEnded)
-    val exoPlayer = remember {
+    val exoPlayer = remember(mediaUrl) {
         ExoPlayer.Builder(context).build().apply {
             val mediaItem = MediaItem.fromUri(Uri.parse(mediaUrl))
             setMediaItem(mediaItem)
             prepare()
-            playWhenReady = true
+            playWhenReady = !isPaused
             addListener(object : androidx.media3.common.Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == androidx.media3.common.Player.STATE_ENDED) {
@@ -661,11 +663,11 @@ fun ExoPlayerComposable(
         }
     }
 
-    LaunchedEffect(isPaused) {
+    LaunchedEffect(isPaused, exoPlayer) {
         if (isPaused) exoPlayer.pause() else exoPlayer.play()
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(exoPlayer) {
         onDispose {
             exoPlayer.release()
         }
@@ -673,14 +675,19 @@ fun ExoPlayerComposable(
 
     AndroidView(
         factory = { ctx ->
-            PlayerView(ctx).apply {
+            (LayoutInflater.from(ctx).inflate(R.layout.view_texture_player, null) as PlayerView).apply {
                 player = exoPlayer
                 this.useController = useController
+                keepScreenOn = true
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
             }
+        },
+        update = { view ->
+            view.player = exoPlayer
+            view.useController = useController
         },
         modifier = modifier
     )

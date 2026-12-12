@@ -1,8 +1,10 @@
 ﻿package com.famispace.app.ui.screens.player
 
 import android.net.Uri
+import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import com.famispace.app.R
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -428,14 +430,18 @@ fun LockedExoPlayerComposable(
 
     AndroidView(
         factory = { ctx ->
-            PlayerView(ctx).apply {
+            (LayoutInflater.from(ctx).inflate(R.layout.view_texture_player, null) as PlayerView).apply {
                 player = exoPlayer
                 useController = false // Runtime controls disabled for Live TV
+                keepScreenOn = true
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
             }
+        },
+        update = { view ->
+            view.player = exoPlayer
         },
         modifier = modifier
     )
