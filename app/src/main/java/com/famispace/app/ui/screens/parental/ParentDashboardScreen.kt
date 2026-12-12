@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.famispace.app.R
+import com.famispace.app.data.model.Channel
 import com.famispace.app.data.model.ChildCurationDataDto
 import com.famispace.app.data.model.GlobalParentalControlsDto
 import com.famispace.app.data.model.KidActivityHistoryData
@@ -1535,7 +1536,7 @@ private fun AddChildAccountView(
     LaunchedEffect(Unit) {
         repository.getPlaylists().onSuccess { starterPlaylists = it }
         repository.getChannels().onSuccess { list ->
-            starterChannels = list.filter { it.videoCount > 0 || it.videoIds.isNotEmpty() }
+            starterChannels = list.filter { it.videoCount > 0 }
         }
     }
 
@@ -1988,7 +1989,7 @@ private fun AddChildAccountView(
                         )
                         sortedChannels.forEach { ch ->
                             val isSelected = selectedChannelIds.contains(ch.id)
-                            val count = if (ch.videoCount > 0) ch.videoCount else ch.videoIds.size
+                            val count = ch.videoCount
                             val chAge = ch.ageRating ?: "ALL"
                             Row(
                                 modifier = Modifier
@@ -3912,7 +3913,7 @@ private fun CurateChildVideosView(
                 }
                 items(recommendedChannels, key = { "rec_ch_${it.id}" }) { ch ->
                     val isSub = curatedChannelSet.contains(ch.id)
-                    val chCount = if (ch.videoCount > 0) ch.videoCount else ch.videoIds.size
+                    val chCount = ch.videoCount
                     val chAge = ch.ageRating ?: "ALL"
                     Card(
                         shape = RoundedCornerShape(14.dp),

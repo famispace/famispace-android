@@ -338,7 +338,7 @@ class ParentalPreferences(context: Context) {
     fun applyChildProfilePrefs(child: ParentChildDto) {
         selectedAgeFilter = child.ageRating.ifBlank { "ALL" }
         loggedInAvatarUrl = child.avatarUrl ?: ""
-        loggedInGender = child.gender
+        loggedInGender = child.gender ?: ""
         dailyLimitMinutes = child.dailyLimitMinutes
         if (child.parentPin.isNotBlank()) parentPin = child.parentPin
         contentLanguage = child.contentLanguage

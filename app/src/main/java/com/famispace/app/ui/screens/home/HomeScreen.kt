@@ -1120,20 +1120,6 @@ private fun PictureTopicHomeContent(
                                         modifier = Modifier.size(48.dp)
                                     )
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .padding(8.dp)
-                                        .background(Color(0xD10F172A), RoundedCornerShape(99.dp))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        text = if (isTvMode) "📺 TV" else "🎬 On-Demand",
-                                        color = Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
                                 if (isToddlerCoolingDown) {
                                     Box(
                                         modifier = Modifier
@@ -1149,20 +1135,6 @@ private fun PictureTopicHomeContent(
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(8.dp)
-                                        .background(Color(0xD10F172A), RoundedCornerShape(99.dp))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        text = "$videoCount video${if (videoCount == 1) "" else "s"}",
-                                        color = Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
                                 }
                             }
 
