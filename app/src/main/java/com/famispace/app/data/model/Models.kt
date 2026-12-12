@@ -145,6 +145,7 @@ data class AuthUser(
     @SerializedName("role") val role: String = "CHILD",
     @SerializedName("parentId") val parentId: String? = null,
     @SerializedName("ageRating") val ageRating: String? = null,
+    @SerializedName("avatarUrl") val avatarUrl: String? = null,
     @SerializedName("plan") val plan: String = "FREE",
     @SerializedName("entitlements") val entitlements: PlanEntitlementsDto? = null
 )

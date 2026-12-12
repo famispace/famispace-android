@@ -1109,36 +1109,11 @@ private fun MyKidsTab(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
-                            Text(
-                                text = child.displaySubtitle(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "$ageText • Limit: ${child.dailyLimitMinutes}m/day",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = BlueSecondary
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            val hasOverrides = child.overrides.isNotEmpty()
-                            Text(
-                                text = if (hasOverrides) "Custom Override (${child.overrides.size})" else "Using Global Controls",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (hasOverrides) PinkPrimary else GreenSuccess,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            val plCount = child.curatedPlaylistIds.size
-                            val vidCount = child.curatedVideoIds.size
-                            Text(
-                                text = if (plCount == 0 && vidCount == 0) {
-                                    "No curated videos yet — tap Curate"
-                                } else {
-                                    "Curated: $plCount playlist(s) • $vidCount video(s)"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (plCount == 0 && vidCount == 0) YellowWarning else GreenSuccess,
-                                fontWeight = FontWeight.Medium
                             )
                         }
                         IconButton(onClick = { onViewHistory(child) }) {

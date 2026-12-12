@@ -58,6 +58,7 @@ class FamiSpaceRepository(
                 preferences.loggedInEmail = body.user.email
                 preferences.loggedInName = body.user.name
                 preferences.loggedInRole = body.user.role
+                preferences.loggedInAvatarUrl = body.user.avatarUrl ?: ""
                 if (!body.user.ageRating.isNullOrBlank()) {
                     preferences.selectedAgeFilter = body.user.ageRating
                 }
@@ -138,6 +139,7 @@ class FamiSpaceRepository(
                     preferences.loggedInEmail = body.user.email
                     preferences.loggedInName = body.user.name
                     preferences.loggedInRole = body.user.role
+                    preferences.loggedInAvatarUrl = body.user.avatarUrl ?: ""
                     if (!body.user.ageRating.isNullOrBlank()) {
                         preferences.selectedAgeFilter = body.user.ageRating
                     }

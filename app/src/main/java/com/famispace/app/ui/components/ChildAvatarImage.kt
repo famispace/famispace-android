@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -88,6 +91,7 @@ fun ChildAvatarImage(
     fallbackFontSize: TextUnit = 22.sp
 ) {
     val trimmedUrl = avatarUrl?.trim().orEmpty()
+    var remoteLoadFailed by remember(trimmedUrl) { mutableStateOf(false) }
     val dataUriBitmap = remember(trimmedUrl) {
         if (trimmedUrl.startsWith("data:image/", ignoreCase = true)) {
             decodeBase64AvatarBitmap(trimmedUrl)
@@ -108,11 +112,12 @@ fun ChildAvatarImage(
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            trimmedUrl.isNotEmpty() && !trimmedUrl.startsWith("data:image/", ignoreCase = true) -> {
+            trimmedUrl.isNotEmpty() && !trimmedUrl.startsWith("data:image/", ignoreCase = true) && !remoteLoadFailed -> {
                 AsyncImage(
                     model = trimmedUrl,
                     contentDescription = contentDescription,
                     contentScale = ContentScale.Crop,
+                    onError = { remoteLoadFailed = true },
                     modifier = Modifier.fillMaxSize()
                 )
             }
