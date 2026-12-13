@@ -3212,6 +3212,27 @@ private fun CurateChildVideosView(
     var previewingVideo by remember { mutableStateOf<Video?>(null) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var editingThumbnailPlaylist by remember { mutableStateOf<Playlist?>(null) }
+    var pendingThumbTarget by remember { mutableStateOf<((String) -> Unit)?>(null) }
+    val playlistThumbPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        val callback = pendingThumbTarget
+        pendingThumbTarget = null
+        if (uri != null && callback != null) {
+            isBusy = true
+            scope.launch {
+                val dataUrl = withContext(Dispatchers.IO) {
+                    compressThumbnailUriToDataUrl(context, uri)
+                }
+                isBusy = false
+                if (dataUrl == null) {
+                    Toast.makeText(context, "Could not read selected image.", Toast.LENGTH_SHORT).show()
+                } else {
+                    callback(dataUrl)
+                }
+            }
+        }
+    }
 
     fun reloadCuration(notifyParent: Boolean = false) {
         scope.launch {
@@ -4042,14 +4063,46 @@ private fun CurateChildVideosView(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = newThumb,
-                        onValueChange = { newThumb = it },
-                        label = { Text("Thumbnail URL (optional)") },
-                        placeholder = { Text("https://...") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Playlist Thumbnail (optional)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (newThumb.isNotBlank()) {
+                            AsyncImage(
+                                model = newThumb,
+                                contentDescription = "Selected playlist thumbnail",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(16f / 9f)
+                                    .clip(RoundedCornerShape(10.dp))
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    pendingThumbTarget = { dataUrl -> newThumb = dataUrl }
+                                    playlistThumbPickerLauncher.launch("image/*")
+                                },
+                                enabled = !isBusy
+                            ) {
+                                Text(if (newThumb.isBlank()) "Upload Image" else "Change Image")
+                            }
+                            if (newThumb.isNotBlank()) {
+                                TextButton(
+                                    onClick = { newThumb = "" },
+                                    enabled = !isBusy
+                                ) {
+                                    Text("Remove")
+                                }
+                            }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = newMode == "TV",
@@ -4153,26 +4206,59 @@ private fun CurateChildVideosView(
     }
 
     editingThumbnailPlaylist?.let { targetPl ->
-        var thumbInput by remember(targetPl.id) { mutableStateOf(targetPl.thumbnailUrl) }
+        var thumbPreview by remember(targetPl.id) { mutableStateOf(targetPl.thumbnailUrl) }
         AlertDialog(
             onDismissRequest = { if (!isBusy) editingThumbnailPlaylist = null },
             title = { Text("Update Playlist Thumbnail", fontWeight = FontWeight.Bold) },
             text = {
-                OutlinedTextField(
-                    value = thumbInput,
-                    onValueChange = { thumbInput = it },
-                    label = { Text("Thumbnail URL") },
-                    placeholder = { Text("https://...") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (thumbPreview.isNotBlank()) {
+                        AsyncImage(
+                            model = thumbPreview,
+                            contentDescription = "Playlist thumbnail preview",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 9f)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+                    } else {
+                        Text(
+                            text = "No custom thumbnail selected.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                pendingThumbTarget = { dataUrl -> thumbPreview = dataUrl }
+                                playlistThumbPickerLauncher.launch("image/*")
+                            },
+                            enabled = !isBusy
+                        ) {
+                            Text(if (thumbPreview.isBlank()) "Upload Image" else "Choose New Image")
+                        }
+                        if (thumbPreview.isNotBlank()) {
+                            TextButton(
+                                onClick = { thumbPreview = "" },
+                                enabled = !isBusy
+                            ) {
+                                Text("Remove")
+                            }
+                        }
+                    }
+                }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         isBusy = true
                         scope.launch {
-                            repository.updateParentPlaylist(targetPl.id, thumbnailUrl = thumbInput.trim())
+                            repository.updateParentPlaylist(targetPl.id, thumbnailUrl = thumbPreview.trim())
                                 .onSuccess {
                                     editingThumbnailPlaylist = null
                                     Toast.makeText(context, "Thumbnail updated!", Toast.LENGTH_SHORT).show()
@@ -4799,6 +4885,32 @@ private fun compressAvatarUriToDataUrl(
     context: Context,
     uri: Uri,
     maxBytes: Int = 45_000
+): String? = compressImageUriToDataUrl(
+    context = context,
+    uri = uri,
+    targetDimensions = listOf(256 to 256, 192 to 192, 144 to 144),
+    fallbackSize = 128 to 128,
+    maxBytes = maxBytes
+)
+
+private fun compressThumbnailUriToDataUrl(
+    context: Context,
+    uri: Uri,
+    maxBytes: Int = 60_000
+): String? = compressImageUriToDataUrl(
+    context = context,
+    uri = uri,
+    targetDimensions = listOf(480 to 270, 360 to 202, 320 to 180),
+    fallbackSize = 256 to 144,
+    maxBytes = maxBytes
+)
+
+private fun compressImageUriToDataUrl(
+    context: Context,
+    uri: Uri,
+    targetDimensions: List<Pair<Int, Int>>,
+    fallbackSize: Pair<Int, Int>,
+    maxBytes: Int
 ): String? {
     return runCatching {
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -4810,7 +4922,7 @@ private fun compressAvatarUriToDataUrl(
         if (origW <= 0 || origH <= 0) return@runCatching null
 
         var sampleSize = 1
-        while (origW / sampleSize > 512 && origH / sampleSize > 512) {
+        while (origW / sampleSize > 960 && origH / sampleSize > 960) {
             sampleSize *= 2
         }
         val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
@@ -4818,11 +4930,17 @@ private fun compressAvatarUriToDataUrl(
             BitmapFactory.decodeStream(stream, null, decodeOpts)
         } ?: return@runCatching null
 
-        val cropSize = minOf(decoded.width, decoded.height)
-        val xOffset = ((decoded.width - cropSize) / 2).coerceAtLeast(0)
-        val yOffset = ((decoded.height - cropSize) / 2).coerceAtLeast(0)
-        val squared = Bitmap.createBitmap(decoded, xOffset, yOffset, cropSize, cropSize)
-        if (squared !== decoded) decoded.recycle()
+        val targetRatio = targetDimensions.first().let { (w, h) -> w.toFloat() / h.toFloat() }
+        val srcRatio = decoded.width.toFloat() / decoded.height.toFloat()
+        val (cropW, cropH) = if (srcRatio > targetRatio) {
+            ((decoded.height * targetRatio).toInt().coerceIn(1, decoded.width)) to decoded.height
+        } else {
+            decoded.width to ((decoded.width / targetRatio).toInt().coerceIn(1, decoded.height))
+        }
+        val xOffset = ((decoded.width - cropW) / 2).coerceAtLeast(0)
+        val yOffset = ((decoded.height - cropH) / 2).coerceAtLeast(0)
+        val cropped = Bitmap.createBitmap(decoded, xOffset, yOffset, cropW, cropH)
+        if (cropped !== decoded) decoded.recycle()
 
         val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Bitmap.CompressFormat.WEBP_LOSSY
@@ -4832,11 +4950,11 @@ private fun compressAvatarUriToDataUrl(
         }
         val mime = "image/webp"
 
-        for (dim in listOf(256, 192, 144)) {
-            val scaled = if (squared.width != dim) {
-                Bitmap.createScaledBitmap(squared, dim, dim, true)
+        for ((targetW, targetH) in targetDimensions) {
+            val scaled = if (cropped.width != targetW || cropped.height != targetH) {
+                Bitmap.createScaledBitmap(cropped, targetW, targetH, true)
             } else {
-                squared
+                cropped
             }
             for (q in listOf(78, 65, 52)) {
                 val baos = ByteArrayOutputStream()
@@ -4845,15 +4963,16 @@ private fun compressAvatarUriToDataUrl(
                 val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
                 val dataUrl = "data:$mime;base64,$b64"
                 if (dataUrl.length <= maxBytes) {
-                    if (scaled !== squared) scaled.recycle()
-                    squared.recycle()
+                    if (scaled !== cropped) scaled.recycle()
+                    cropped.recycle()
                     return@runCatching dataUrl
                 }
             }
-            if (scaled !== squared) scaled.recycle()
+            if (scaled !== cropped) scaled.recycle()
         }
-        val tiny = Bitmap.createScaledBitmap(squared, 128, 128, true)
-        squared.recycle()
+        val (fbW, fbH) = fallbackSize
+        val tiny = Bitmap.createScaledBitmap(cropped, fbW, fbH, true)
+        cropped.recycle()
         val baos = ByteArrayOutputStream()
         tiny.compress(Bitmap.CompressFormat.JPEG, 55, baos)
         tiny.recycle()
