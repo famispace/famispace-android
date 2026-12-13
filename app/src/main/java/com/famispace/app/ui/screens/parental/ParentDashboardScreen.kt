@@ -3763,7 +3763,7 @@ private fun CurateChildVideosView(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Create or edit playlists in Curate Catalog on the web, then choose them here.",
+                            text = "Create or edit playlists in Curate Center on the web, then choose them here.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
