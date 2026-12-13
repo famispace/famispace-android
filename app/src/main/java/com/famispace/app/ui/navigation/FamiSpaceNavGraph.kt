@@ -1,9 +1,11 @@
 ﻿package com.famispace.app.ui.navigation
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -82,11 +84,17 @@ fun FamiSpaceNavGraph(
         }
     }
 
+    var isPlayerFullscreen by remember { mutableStateOf(false) }
+
     val showBottomBar = currentRoute != null &&
         currentRoute != Screen.Login.route &&
-        currentRoute != Screen.ProfilePicker.route
+        currentRoute != Screen.ProfilePicker.route &&
+        !isPlayerFullscreen
 
     LaunchedEffect(currentRoute) {
+        if (currentRoute != Screen.Player.route && currentRoute != Screen.ToddlerTvPlayer.route) {
+            isPlayerFullscreen = false
+        }
         currentRoute?.let { com.famispace.app.util.CrashReporter.currentRoute = it }
         if (repository.isLoggedIn()) {
             while (true) {
@@ -119,6 +127,7 @@ fun FamiSpaceNavGraph(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
+            contentWindowInsets = if (isPlayerFullscreen) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
             bottomBar = {
                 if (showBottomBar) {
                     val isParentMode = currentRoute == Screen.ParentDashboard.route ||
@@ -194,7 +203,7 @@ fun FamiSpaceNavGraph(
             NavHost(
                 navController = navController,
                 startDestination = startDest,
-                modifier = modifier.padding(innerPadding)
+                modifier = if (isPlayerFullscreen) modifier else modifier.padding(innerPadding)
             ) {
                 composable(Screen.Login.route) {
                     LoginScreen(
@@ -381,7 +390,8 @@ fun FamiSpaceNavGraph(
                     ToddlerTvPlayerScreen(
                         repository = repository,
                         topic = topic,
-                        onBackClick = { navController.popBackStack() }
+                        onBackClick = { navController.popBackStack() },
+                        onFullscreenChange = { isPlayerFullscreen = it }
                     )
                 }
 
@@ -477,7 +487,8 @@ fun FamiSpaceNavGraph(
                         },
                         onChannelClick = { channelId ->
                             navController.navigate(Screen.ChannelDetail.createRoute(channelId))
-                        }
+                        },
+                        onFullscreenChange = { isPlayerFullscreen = it }
                     )
                 }
 

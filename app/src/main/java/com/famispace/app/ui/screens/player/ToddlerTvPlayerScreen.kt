@@ -88,7 +88,8 @@ private fun pickWindDownIndex(videos: List<Video>, currentIndex: Int): Int {
 fun ToddlerTvPlayerScreen(
     repository: FamiSpaceRepository,
     topic: String,
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    onFullscreenChange: (Boolean) -> Unit = {}
 ) {
     val prefs = remember { repository.getPreferences() }
     val scope = rememberCoroutineScope()
@@ -114,6 +115,7 @@ fun ToddlerTvPlayerScreen(
     var restartKey by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(isFullscreen) {
+        onFullscreenChange(isFullscreen)
         val act = activity ?: return@LaunchedEffect
         val controller = WindowCompat.getInsetsController(act.window, act.window.decorView)
         if (isFullscreen) {
@@ -129,6 +131,7 @@ fun ToddlerTvPlayerScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            onFullscreenChange(false)
             activity?.let { act ->
                 act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 WindowCompat.getInsetsController(act.window, act.window.decorView)
@@ -284,6 +287,7 @@ fun ToddlerTvPlayerScreen(
     }
 
     Scaffold(
+        contentWindowInsets = if (isFullscreen) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
             if (!isFullscreen) {
                 TopAppBar(

@@ -69,7 +69,8 @@ fun PlayerScreen(
     viewModel: PlayerViewModel,
     onBackClick: () -> Unit,
     onRelatedVideoClick: (String) -> Unit,
-    onChannelClick: ((String) -> Unit)? = null
+    onChannelClick: ((String) -> Unit)? = null,
+    onFullscreenChange: (Boolean) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val favoriteIds by viewModel.favoriteIdsFlow.collectAsState()
@@ -94,6 +95,7 @@ fun PlayerScreen(
     }
 
     LaunchedEffect(isFullscreen) {
+        onFullscreenChange(isFullscreen)
         val act = activity ?: return@LaunchedEffect
         val controller = WindowCompat.getInsetsController(act.window, act.window.decorView)
         if (isFullscreen) {
@@ -109,6 +111,7 @@ fun PlayerScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            onFullscreenChange(false)
             activity?.let { act ->
                 act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 WindowCompat.getInsetsController(act.window, act.window.decorView)
@@ -122,6 +125,7 @@ fun PlayerScreen(
     }
 
     Scaffold(
+        contentWindowInsets = if (isFullscreen) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
             if (!isFullscreen) {
                 TopAppBar(
@@ -163,7 +167,7 @@ fun PlayerScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
+                .then(if (!isFullscreen) Modifier.padding(paddingValues) else Modifier)
                 .background(MaterialTheme.colorScheme.background)
         ) {
             when {
