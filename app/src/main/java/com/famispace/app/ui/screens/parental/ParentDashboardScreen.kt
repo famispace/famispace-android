@@ -4126,7 +4126,7 @@ private fun CurateChildVideosView(
                     }
                     if (candidateVideos.isEmpty()) {
                         Text(
-                            text = "Add at least 1 individual video first to include it in your playlist.",
+                            text = "Optional: you can add videos to this playlist later.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -4167,10 +4167,6 @@ private fun CurateChildVideosView(
                             errorMsg = "Playlist title is required."
                             return@Button
                         }
-                        if (selectedVideoIds.isEmpty()) {
-                            errorMsg = "Select at least 1 video."
-                            return@Button
-                        }
                         isBusy = true
                         scope.launch {
                             repository.createParentPlaylist(
@@ -4191,7 +4187,7 @@ private fun CurateChildVideosView(
                             isBusy = false
                         }
                     },
-                    enabled = !isBusy && candidateVideos.isNotEmpty(),
+                    enabled = !isBusy,
                     colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
                 ) {
                     Text("Create")
