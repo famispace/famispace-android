@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,6 +44,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -101,6 +103,8 @@ fun ParentDashboardScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     var isAddingChild by remember { mutableStateOf(onOpenAddChildImmediately) }
+    var newlyCreatedChildReady by remember { mutableStateOf<Pair<ParentChildDto, Int>?>(null) }
+    var shareTipDismissed by remember { mutableStateOf(prefs.shareTipDismissed) }
     var childToEdit by remember { mutableStateOf<ParentChildDto?>(null) }
     var childForCuration by remember { mutableStateOf<ParentChildDto?>(null) }
     var childForActivityHistory by remember { mutableStateOf<ParentChildDto?>(null) }
@@ -175,7 +179,7 @@ fun ParentDashboardScreen(
         AddChildAccountView(
             repository = repository,
             onBack = { isAddingChild = false },
-            onSubmit = { name, ageRating, birthday, gender, religion, curatedPlaylistIds, curatedChannelIds, onDone ->
+            onSubmit = { name, ageRating, birthday, gender, religion, contentLanguage, curatedPlaylistIds, curatedChannelIds, onDone ->
                 scope.launch {
                     val res = repository.registerParentChild(
                         email = null,
@@ -185,6 +189,7 @@ fun ParentDashboardScreen(
                         birthday = birthday,
                         gender = gender,
                         religion = religion,
+                        contentLanguage = contentLanguage,
                         curatedPlaylistIds = curatedPlaylistIds,
                         curatedChannelIds = curatedChannelIds
                     )
@@ -194,8 +199,10 @@ fun ParentDashboardScreen(
                         isAddingChild = false
                         if (curatedPlaylistIds.isEmpty() && curatedChannelIds.isEmpty()) {
                             childForCuration = newChild
+                        } else {
+                            newlyCreatedChildReady = newChild to (curatedPlaylistIds.size + curatedChannelIds.size)
                         }
-                        Toast.makeText(context, "Child profile created!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "${newChild.name}'s profile is ready!", Toast.LENGTH_SHORT).show()
                         onDone(null)
                     }.onFailure { err ->
                         onDone(err.message ?: "Failed to create child profile")
@@ -203,6 +210,42 @@ fun ParentDashboardScreen(
                 }
             }
         )
+        return
+    }
+
+    newlyCreatedChildReady?.let { (readyChild, starterCount) ->
+        ChildReadyToWatchView(
+            child = readyChild,
+            starterPackCount = starterCount,
+            isSwitching = isSwitchingChildId == readyChild.id,
+            onStartWatching = {
+                isSwitchingChildId = readyChild.id
+                scope.launch {
+                    val res = repository.switchToChildProfile(readyChild.id)
+                    isSwitchingChildId = null
+                    res.onSuccess {
+                        newlyCreatedChildReady = null
+                        onWatchAsChild()
+                    }.onFailure { err ->
+                        Toast.makeText(context, err.message ?: "Unable to switch profile", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+            onOpenShareApprove = {
+                showShareYouTubeSheet = true
+            },
+            onOpenDashboard = {
+                newlyCreatedChildReady = null
+            }
+        )
+        if (showShareYouTubeSheet) {
+            ShareYouTubeApproveSheet(
+                initialSharedText = "",
+                repository = repository,
+                onDismiss = { showShareYouTubeSheet = false },
+                onApproved = { loadDashboard() }
+            )
+        }
         return
     }
 
@@ -406,6 +449,11 @@ fun ParentDashboardScreen(
                     0 -> VideoRequestsTab(
                         requests = videoRequests,
                         busyRequestId = busyRequestId,
+                        showShareTip = !shareTipDismissed,
+                        onDismissShareTip = {
+                            shareTipDismissed = true
+                            prefs.shareTipDismissed = true
+                        },
                         onOpenShareApprove = { showShareYouTubeSheet = true },
                         onPreviewVideo = { videoRequestToPreview = it },
                         onDecide = { requestId, decision ->
@@ -636,6 +684,8 @@ fun ParentDashboardScreen(
 private fun VideoRequestsTab(
     requests: List<ParentVideoRequestDto>,
     busyRequestId: String?,
+    showShareTip: Boolean = false,
+    onDismissShareTip: () -> Unit = {},
     onOpenShareApprove: () -> Unit,
     onPreviewVideo: (ParentVideoRequestDto) -> Unit,
     onDecide: (String, String) -> Unit
@@ -645,6 +695,14 @@ private fun VideoRequestsTab(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (showShareTip) {
+            item(key = "share_youtube_hero_tip") {
+                ShareYouTubeTipCard(
+                    onTryPaste = onOpenShareApprove,
+                    onDismiss = onDismissShareTip
+                )
+            }
+        }
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
@@ -1500,6 +1558,224 @@ private fun ControlsTab(
     }
 }
 
+@Composable
+private fun ShareYouTubeTipCard(
+    onTryPaste: () -> Unit,
+    onDismiss: (() -> Unit)? = null
+) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, PinkPrimary.copy(alpha = 0.3f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(PinkPrimary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Share,
+                        contentDescription = null,
+                        tint = PinkPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Tip: Share straight from YouTube",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Add any video your child loves in 2 taps",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (onDismiss != null) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Dismiss tip",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    "1" to "Open YouTube",
+                    "2" to "Tap Share",
+                    "3" to "Pick FamiSpace"
+                ).forEach { (num, label) ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(PinkPrimary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = num,
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = onTryPaste,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Try pasting a link", fontSize = 12.sp)
+                }
+                if (onDismiss != null) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Got it", fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChildReadyToWatchView(
+    child: ParentChildDto,
+    starterPackCount: Int,
+    isSwitching: Boolean,
+    onStartWatching: () -> Unit,
+    onOpenShareApprove: () -> Unit,
+    onOpenDashboard: () -> Unit
+) {
+    val tierLabel = when (child.ageRating.uppercase()) {
+        "TODDLER" -> "Toddler TV (1.5–3)"
+        "YOUNG_KIDS" -> "Young Kids (4–6)"
+        "OLDER_KIDS" -> "Older Kids (7+)"
+        else -> "All Ages"
+    }
+    BackHandler(enabled = !isSwitching) { onOpenDashboard() }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .size(76.dp)
+                    .clip(CircleShape)
+                    .background(GreenSuccess.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = null,
+                    tint = GreenSuccess,
+                    modifier = Modifier.size(44.dp)
+                )
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "${child.name}'s calm space is ready!",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "$tierLabel • $starterPackCount starter pack${if (starterPackCount == 1) "" else "s"} ready to play",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            Button(
+                onClick = onStartWatching,
+                enabled = !isSwitching,
+                colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+            ) {
+                Icon(Icons.Default.PlayArrow, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (isSwitching) "Opening ${child.name}'s space..." else "Start Watching as ${child.name}",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
+            }
+
+            ShareYouTubeTipCard(onTryPaste = onOpenShareApprove)
+
+            TextButton(
+                onClick = onOpenDashboard,
+                enabled = !isSwitching
+            ) {
+                Text("Open Parent Dashboard instead")
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddChildAccountView(
@@ -1511,32 +1787,72 @@ private fun AddChildAccountView(
         birthday: String?,
         gender: String?,
         religion: String?,
+        contentLanguage: String,
         curatedPlaylistIds: List<String>,
         curatedChannelIds: List<String>,
         onDone: (String?) -> Unit
     ) -> Unit
 ) {
-    val context = LocalContext.current
     var name by remember { mutableStateOf("") }
     var birthday by remember { mutableStateOf("") }
     var gender by remember { mutableStateOf<String?>(null) }
-    var ageRating by remember { mutableStateOf("YOUNG_KIDS") }
+    var ageRating by remember { mutableStateOf("TODDLER") }
+    var contentLanguage by remember { mutableStateOf("all") }
     var religion by remember { mutableStateOf<String?>(null) }
+    var showOtherAges by remember { mutableStateOf(false) }
+    var showMoreDetails by remember { mutableStateOf(false) }
+    var showStarterChannels by remember { mutableStateOf(false) }
+    var showAllFaiths by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
     var starterPlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
     var selectedPlaylistIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var userCustomizedPlaylists by remember { mutableStateOf(false) }
     var selectedStarterTags by remember { mutableStateOf<Set<String>>(emptySet()) }
     var previewingStarterPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var starterChannels by remember { mutableStateOf<List<Channel>>(emptyList()) }
     var selectedChannelIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var previewingStarterChannel by remember { mutableStateOf<Channel?>(null) }
 
+    fun pickDefaultStarterIds(playlists: List<Playlist>, tier: String): Set<String> {
+        val ranked = playlists
+            .filter { it.isRecommended && (it.videoCount > 0 || it.videoIds.isNotEmpty()) }
+            .sortedWith(
+                compareByDescending<Playlist> { pl ->
+                    when {
+                        pl.ageRating == tier -> 3
+                        pl.ageRating == "ALL" -> 2
+                        tier == "TODDLER" && pl.ageRating == "YOUNG_KIDS" -> 1
+                        tier == "YOUNG_KIDS" && pl.ageRating == "TODDLER" -> 1
+                        else -> 0
+                    }
+                }.thenByDescending { if (it.videoCount > 0) it.videoCount else it.videoIds.size }
+            )
+        val exact = ranked.filter { it.ageRating == tier }
+        val pool = if (exact.size >= 2) exact else ranked
+        return pool.take(3).map { it.id }.toSet()
+    }
+
     LaunchedEffect(Unit) {
-        repository.getPlaylists().onSuccess { starterPlaylists = it }
+        repository.getPlaylists().onSuccess { list ->
+            starterPlaylists = list
+            if (!userCustomizedPlaylists) {
+                selectedPlaylistIds = pickDefaultStarterIds(list, ageRating)
+            }
+        }
         repository.getChannels().onSuccess { list ->
             starterChannels = list.filter { it.videoCount > 0 }
+        }
+    }
+
+    LaunchedEffect(ageRating) {
+        if (starterPlaylists.isNotEmpty() && !userCustomizedPlaylists) {
+            selectedPlaylistIds = pickDefaultStarterIds(starterPlaylists, ageRating)
+        }
+        if (ageRating == "TODDLER") {
+            selectedChannelIds = emptySet()
+            showStarterChannels = false
         }
     }
 
@@ -1564,6 +1880,7 @@ private fun AddChildAccountView(
             repository = repository,
             isAdded = isSelected,
             onTogglePlaylist = {
+                userCustomizedPlaylists = true
                 selectedPlaylistIds = if (isSelected) {
                     selectedPlaylistIds - previewPl.id
                 } else {
@@ -1574,15 +1891,15 @@ private fun AddChildAccountView(
         )
     }
 
-    val ageOptions = listOf(
-        "TODDLER" to "Tier 1: Toddler TV (1.5–3)",
-        "YOUNG_KIDS" to "Tier 2: Young Kids (4–6)",
-        "OLDER_KIDS" to "Tier 3: Older Kids (7+)",
-        "ALL" to "All Ages"
+    val languageOptions = listOf(
+        "all" to "All",
+        "en" to "English",
+        "id" to "Bahasa ID",
+        "bilingual" to "Bilingual"
     )
 
     val religionOptions = listOf(
-        "NONE" to "None (Secular Only)",
+        "NONE" to "None (Secular)",
         "ISLAM" to "Islam",
         "CHRISTIANITY" to "Christianity",
         "CATHOLICISM" to "Catholicism",
@@ -1640,7 +1957,11 @@ private fun AddChildAccountView(
                             )
                             birthday = formatted
                             errorMsg = null
-                            suggestTierFromBirthday(formatted)?.let { ageRating = it }
+                            suggestTierFromBirthday(formatted)?.let {
+                                ageRating = it
+                                userCustomizedPlaylists = false
+                                if (it == "OLDER_KIDS" || it == "ALL") showOtherAges = true
+                            }
                         }
                         showDatePicker = false
                     }
@@ -1666,12 +1987,12 @@ private fun AddChildAccountView(
                 title = {
                     Column {
                         Text(
-                            text = "Add Child Profile",
+                            text = "Quick Start Profile",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Passwordless profile for your child",
+                            text = "Ready to watch in under 60 seconds",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1693,207 +2014,253 @@ private fun AddChildAccountView(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                ),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            // Q1: Name
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "1. What's your child's name?",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it; errorMsg = null },
+                    placeholder = { Text("e.g. Maya") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Q2: Age Tier (Early age groups spotlighted)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "2. Choose their age experience",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
                 Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        Icons.Default.Face,
-                        contentDescription = null,
-                        tint = PinkPrimary,
-                        modifier = Modifier.size(32.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    listOf(
+                        Triple("TODDLER", "Toddler TV", "Ages 1.5–3 • Calm dial, no skipping & Nap Cooldown"),
+                        Triple("YOUNG_KIDS", "Young Kids", "Ages 4–6 • Visual topics, stories & calm picks")
+                    ).forEach { (code, title, subtitle) ->
+                        val selected = ageRating == code
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) PinkPrimary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                width = if (selected) 2.dp else 1.dp,
+                                color = if (selected) PinkPrimary else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    if (ageRating != code) {
+                                        ageRating = code
+                                        userCustomizedPlaylists = false
+                                    }
+                                }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (selected) PinkPrimary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (selected) {
+                                        Icon(
+                                            Icons.Default.CheckCircle,
+                                            contentDescription = null,
+                                            tint = PinkPrimary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    lineHeight = 14.sp
+                                )
+                            }
+                        }
+                    }
+                }
+                TextButton(
+                    onClick = { showOtherAges = !showOtherAges },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                ) {
                     Text(
-                        text = "No email or password needed — just enter your child's name and age tier. Kids can switch profiles on this device or pair their own device with a 6-digit code.",
+                        text = if (showOtherAges) "Hide other ages" else "Older child (7+) or All Ages?",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Icon(
+                        imageVector = if (showOtherAges) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (showOtherAges) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("OLDER_KIDS" to "Older Kids (7+)", "ALL" to "All Ages").forEach { (code, label) ->
+                            FilterChip(
+                                selected = ageRating == code,
+                                onClick = {
+                                    if (ageRating != code) {
+                                        ageRating = code
+                                        userCustomizedPlaylists = false
+                                    }
+                                },
+                                label = { Text(label, fontSize = 12.sp) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Q3: Language & optional Faith filter
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "3. Language & family filter",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    languageOptions.forEach { (code, label) ->
+                        FilterChip(
+                            selected = contentLanguage == code,
+                            onClick = { contentLanguage = code },
+                            label = {
+                                Text(
+                                    label,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (religion == null) "Faith filter: None (Secular only)" else "Faith filter: ${religionOptions.firstOrNull { it.first == religion }?.second ?: religion}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-            }
-
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it; errorMsg = null },
-                label = { Text("Child Name") },
-                placeholder = { Text("e.g. Maya") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = birthday,
-                onValueChange = {
-                    birthday = it
-                    errorMsg = null
-                    suggestTierFromBirthday(it)?.let { tier -> ageRating = tier }
-                },
-                label = { Text("Birthday (Optional, YYYY-MM-DD)") },
-                placeholder = { Text("Tap calendar icon or type YYYY-MM-DD") },
-                trailingIcon = {
-                    IconButton(onClick = { showDatePicker = true }) {
-                        Icon(Icons.Default.DateRange, contentDescription = "Select Birthday", tint = PinkPrimary)
+                    TextButton(
+                        onClick = { showAllFaiths = !showAllFaiths },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    ) {
+                        Text(if (showAllFaiths) "Done" else "Change", fontSize = 12.sp)
                     }
-                },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Text(
-                text = "Selecting or typing birthday automatically suggests the recommended age tier below.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, top = 2.dp)
-            )
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Gender (Optional)",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(
-                        null to "Not set",
-                        "BOY" to "Boy",
-                        "GIRL" to "Girl",
-                        "OTHER" to "Other"
-                    ).forEach { (code, label) ->
-                        FilterChip(
-                            selected = gender == code,
-                            onClick = { gender = code },
-                            label = { Text(label, fontSize = 11.sp) }
-                        )
+                }
+                if (showAllFaiths) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        religionOptions.chunked(3).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                rowItems.forEach { (code, label) ->
+                                    val isSel = if (code == "NONE") religion == null else religion == code
+                                    FilterChip(
+                                        selected = isSel,
+                                        onClick = { religion = if (code == "NONE") null else code },
+                                        label = { Text(label, fontSize = 11.sp, maxLines = 1) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat(3 - rowItems.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Age Tier (Parent decides; birthday suggests)",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ageOptions.take(2).forEach { (code, label) ->
-                        FilterChip(
-                            selected = ageRating == code,
-                            onClick = { ageRating = code },
-                            label = { Text(label, fontSize = 11.sp) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ageOptions.drop(2).forEach { (code, label) ->
-                        FilterChip(
-                            selected = ageRating == code,
-                            onClick = { ageRating = code },
-                            label = { Text(label, fontSize = 11.sp) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Faith & Religion (optional)",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "If unselected, religious content is completely hidden for this child.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    religionOptions.take(2).forEach { (code, label) ->
-                        FilterChip(
-                            selected = if (code == "NONE") religion == null else religion == code,
-                            onClick = { religion = if (code == "NONE") null else code },
-                            label = { Text(label, fontSize = 11.sp) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    religionOptions.slice(2..4).forEach { (code, label) ->
-                        FilterChip(
-                            selected = religion == code,
-                            onClick = { religion = code },
-                            label = { Text(label, fontSize = 11.sp) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    religionOptions.drop(5).forEach { (code, label) ->
-                        FilterChip(
-                            selected = religion == code,
-                            onClick = { religion = code },
-                            label = { Text(label, fontSize = 11.sp) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-
+            // Auto-preselected Starter Pack
             if (starterPlaylists.isNotEmpty()) {
-                val starterTagOptions = listOf("music", "animals", "stories", "science", "phonics", "art", "stem", "calm")
+                val starterTagOptions = if (ageRating == "TODDLER") {
+                    listOf("music", "animals", "stories", "calm", "abcs", "art")
+                } else {
+                    listOf("science", "phonics", "stories", "animals", "art", "music", "calm")
+                }
                 val sortedPlaylists = starterPlaylists.sortedWith(
                     compareByDescending<Playlist> { pl ->
+                        val isSelectedBoost = if (selectedPlaylistIds.contains(pl.id)) 10 else 0
                         val ageScore = if (pl.ageRating == ageRating) 2 else if (pl.ageRating == "ALL") 1 else 0
                         val plTags = pl.tags.map { it.lowercase() }
                         val tagHits = selectedStarterTags.count { st ->
                             plTags.contains(st) || pl.category.lowercase().contains(st)
                         }
-                        ageScore * 100 + tagHits * 30 + (if (pl.isRecommended) 5 else 0)
+                        ageScore * 100 + tagHits * 30 + isSelectedBoost + (if (pl.isRecommended) 5 else 0)
                     }
                 )
+                val selectedVideoCount = starterPlaylists
+                    .filter { selectedPlaylistIds.contains(it.id) }
+                    .sumOf { if (it.videoCount > 0) it.videoCount else it.videoIds.size }
                 Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Ready-to-Play Starter Pack",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Surface(
+                                color = PinkPrimary.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(99.dp)
+                            ) {
+                                Text(
+                                    text = "${selectedPlaylistIds.size} picked • $selectedVideoCount videos",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PinkPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
                         Text(
-                            text = "Optional Starter Playlists (Team FamiSpace)",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Children start with an empty video list unless you select playlists below. Tap tags to highlight matching playlists.",
+                            text = "We pre-selected calm playlists for this age tier. Tap any card to preview or uncheck to customize.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1909,7 +2276,7 @@ private fun AddChildAccountView(
                                 )
                             }
                         }
-                        sortedPlaylists.forEach { pl ->
+                        sortedPlaylists.take(8).forEach { pl ->
                             val isSelected = selectedPlaylistIds.contains(pl.id)
                             val count = if (pl.videoCount > 0) pl.videoCount else pl.videoIds.size
                             val tagLine = pl.tags.take(3).joinToString(" · ") { "#$it" }
@@ -1918,6 +2285,7 @@ private fun AddChildAccountView(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isSelected) PinkPrimary.copy(alpha = 0.06f) else Color.Transparent)
                                     .clickable { previewingStarterPlaylist = pl }
                                     .padding(vertical = 4.dp, horizontal = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -1925,6 +2293,7 @@ private fun AddChildAccountView(
                                 Checkbox(
                                     checked = isSelected,
                                     onCheckedChange = { checked ->
+                                        userCustomizedPlaylists = true
                                         selectedPlaylistIds = if (checked) {
                                             selectedPlaylistIds + pl.id
                                         } else {
@@ -1947,12 +2316,90 @@ private fun AddChildAccountView(
                                     Text(
                                         text = pl.title,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = "$count videos • ${pl.ageRating.replace('_', ' ')}${if (tagLine.isNotBlank()) " • $tagLine" else ""}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Collapsible optional details (Birthday, Gender)
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showMoreDetails = !showMoreDetails }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Optional details (Birthday, Gender)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Icon(
+                            imageVector = if (showMoreDetails) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (showMoreDetails) {
+                        Column(
+                            modifier = Modifier.padding(bottom = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = birthday,
+                                onValueChange = {
+                                    birthday = it
+                                    errorMsg = null
+                                    suggestTierFromBirthday(it)?.let { tier ->
+                                        ageRating = tier
+                                        userCustomizedPlaylists = false
+                                        if (tier == "OLDER_KIDS" || tier == "ALL") showOtherAges = true
+                                    }
+                                },
+                                label = { Text("Birthday (YYYY-MM-DD)") },
+                                placeholder = { Text("Tap calendar icon or type YYYY-MM-DD") },
+                                trailingIcon = {
+                                    IconButton(onClick = { showDatePicker = true }) {
+                                        Icon(Icons.Default.DateRange, contentDescription = "Select Birthday", tint = PinkPrimary)
+                                    }
+                                },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(
+                                    null to "Not set",
+                                    "BOY" to "Boy",
+                                    "GIRL" to "Girl",
+                                    "OTHER" to "Other"
+                                ).forEach { (code, label) ->
+                                    FilterChip(
+                                        selected = gender == code,
+                                        onClick = { gender = code },
+                                        label = { Text(label, fontSize = 11.sp) }
                                     )
                                 }
                             }
@@ -1968,70 +2415,83 @@ private fun AddChildAccountView(
                         if (r == ageRating) 0 else if (r == "ALL") 1 else 2
                     }
                 )
-                Card(
+                Surface(
                     shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Optional Starter YouTube Channels",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Subscribe your child to curated YouTube channels (no child Google account needed). New videos added to a channel appear automatically.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        sortedChannels.forEach { ch ->
-                            val isSelected = selectedChannelIds.contains(ch.id)
-                            val count = ch.videoCount
-                            val chAge = ch.ageRating ?: "ALL"
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { previewingStarterChannel = ch }
-                                    .padding(vertical = 4.dp, horizontal = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showStarterChannels = !showStarterChannels }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Optional starter @YouTube channels (${selectedChannelIds.size} selected)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Icon(
+                                imageVector = if (showStarterChannels) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (showStarterChannels) {
+                            Column(
+                                modifier = Modifier.padding(bottom = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Checkbox(
-                                    checked = isSelected,
-                                    onCheckedChange = { checked ->
-                                        selectedChannelIds = if (checked) {
-                                            selectedChannelIds + ch.id
-                                        } else {
-                                            selectedChannelIds - ch.id
+                                sortedChannels.forEach { ch ->
+                                    val isSelected = selectedChannelIds.contains(ch.id)
+                                    val count = ch.videoCount
+                                    val chAge = ch.ageRating ?: "ALL"
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { previewingStarterChannel = ch }
+                                            .padding(vertical = 4.dp, horizontal = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Checkbox(
+                                            checked = isSelected,
+                                            onCheckedChange = { checked ->
+                                                selectedChannelIds = if (checked) {
+                                                    selectedChannelIds + ch.id
+                                                } else {
+                                                    selectedChannelIds - ch.id
+                                                }
+                                            }
+                                        )
+                                        val chCoverUrl = ch.thumbnailUrl.ifBlank { ch.bannerUrl.orEmpty().ifBlank { ch.avatarUrl } }
+                                        if (chCoverUrl.isNotBlank()) {
+                                            AsyncImage(
+                                                model = chCoverUrl,
+                                                contentDescription = ch.name,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(width = 52.dp, height = 38.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = ch.name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                text = "YouTube Channel • $count videos • ${chAge.replace('_', ' ')}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
                                     }
-                                )
-                                val chCoverUrl = ch.thumbnailUrl.ifBlank { ch.bannerUrl.orEmpty().ifBlank { ch.avatarUrl } }
-                                if (chCoverUrl.isNotBlank()) {
-                                    AsyncImage(
-                                        model = chCoverUrl,
-                                        contentDescription = ch.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(width = 52.dp, height = 38.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = ch.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = "YouTube Channel • $count videos • ${chAge.replace('_', ' ')}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
                                 }
                             }
                         }
@@ -2053,8 +2513,6 @@ private fun AddChildAccountView(
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2081,6 +2539,7 @@ private fun AddChildAccountView(
                             birthday.trim().ifBlank { null },
                             gender,
                             religion,
+                            contentLanguage,
                             selectedPlaylistIds.toList(),
                             selectedChannelIds.toList()
                         ) { err ->
@@ -2090,9 +2549,14 @@ private fun AddChildAccountView(
                     },
                     enabled = !isSaving,
                     colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
-                    modifier = Modifier.weight(1.5f)
+                    modifier = Modifier.weight(1.7f)
                 ) {
-                    Text(if (isSaving) "Creating Profile..." else "Create Child Profile")
+                    Text(
+                        if (isSaving) "Setting up..."
+                        else if (selectedPlaylistIds.isNotEmpty() || selectedChannelIds.isNotEmpty()) "Save & Start Watching"
+                        else "Create Child Profile",
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(24.dp))

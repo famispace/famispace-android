@@ -162,7 +162,7 @@ fun ProfilePickerScreen(
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "No email or password needed — just pick a name and age tier.",
+                                text = "Ready in under 60 seconds — pick Toddler (1.5–3) or Young Kids (4–6) with a calm starter pack.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center

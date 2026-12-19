@@ -62,6 +62,7 @@ class ParentalPreferences(context: Context) {
         private const val KEY_EPISODE_LIMIT_PER_SESSION = "episode_limit_per_session"
         private const val KEY_SESSION_EPISODES_WATCHED = "session_episodes_watched"
         private const val KEY_CREATOR_UPSELL_DISMISSED = "creator_upsell_dismissed"
+        private const val KEY_SHARE_TIP_DISMISSED = "share_tip_dismissed"
         private const val KEY_USER_AVATAR_URL = "user_avatar_url"
         private const val KEY_USER_GENDER = "user_gender"
 
@@ -96,6 +97,10 @@ class ParentalPreferences(context: Context) {
     var creatorUpsellDismissed: Boolean
         get() = prefs.getBoolean(KEY_CREATOR_UPSELL_DISMISSED, false)
         set(value) = prefs.edit().putBoolean(KEY_CREATOR_UPSELL_DISMISSED, value).apply()
+
+    var shareTipDismissed: Boolean
+        get() = prefs.getBoolean(KEY_SHARE_TIP_DISMISSED, false)
+        set(value) = prefs.edit().putBoolean(KEY_SHARE_TIP_DISMISSED, value).apply()
 
     var cultureMode: String
         get() = prefs.getString(KEY_CULTURE_MODE, "GLOBAL") ?: "GLOBAL"

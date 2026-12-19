@@ -1121,6 +1121,7 @@ class FamiSpaceRepository(
         birthday: String? = null,
         gender: String? = null,
         religion: String? = null,
+        contentLanguage: String? = null,
         curatedPlaylistIds: List<String> = emptyList(),
         curatedChannelIds: List<String> = emptyList()
     ): Result<ParentChildDto> {
@@ -1136,6 +1137,7 @@ class FamiSpaceRepository(
                     gender = gender?.trim()?.takeIf { it.isNotEmpty() },
                     ageRating = ageRating,
                     religion = religion?.trim()?.takeIf { it.isNotEmpty() && it != "NONE" },
+                    contentLanguage = contentLanguage?.trim()?.lowercase()?.takeIf { it.isNotEmpty() },
                     curatedPlaylistIds = curatedPlaylistIds,
                     curatedChannelIds = curatedChannelIds
                 )

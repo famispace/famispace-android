@@ -622,6 +622,7 @@ data class RegisterChildRequest(
     @SerializedName("avatarUrl") val avatarUrl: String? = null,
     @SerializedName("ageRating") val ageRating: String = "ALL",
     @SerializedName("religion") val religion: String? = null,
+    @SerializedName("contentLanguage") val contentLanguage: String? = null,
     @SerializedName("curatedPlaylistIds") val curatedPlaylistIds: List<String> = emptyList(),
     @SerializedName("curatedChannelIds") val curatedChannelIds: List<String> = emptyList()
 )
