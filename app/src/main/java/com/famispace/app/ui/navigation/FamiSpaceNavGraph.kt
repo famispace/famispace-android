@@ -1,5 +1,10 @@
 ﻿package com.famispace.app.ui.navigation
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -122,6 +127,22 @@ fun FamiSpaceNavGraph(
             repository.isParentMode() && prefs.getCachedChildren().isNotEmpty() -> Screen.ProfilePicker.route
             repository.isParentMode() -> Screen.ParentDashboard.route
             else -> Screen.Home.route
+        }
+    }
+
+    var lastBackPressAt by remember { mutableLongStateOf(0L) }
+
+    BackHandler(enabled = currentRoute == Screen.Home.route || currentRoute == Screen.ParentDashboard.route) {
+        if (currentRoute == Screen.ParentDashboard.route && parentActiveSection != 0) {
+            parentActiveSection = 0
+            return@BackHandler
+        }
+        val now = System.currentTimeMillis()
+        if (now - lastBackPressAt <= 2_000L) {
+            context.findNavActivity()?.finish()
+        } else {
+            lastBackPressAt = now
+            Toast.makeText(context, "Swipe back again to exit", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -577,4 +598,10 @@ fun rememberPlayerViewModel(repository: FamiSpaceRepository, videoId: String): P
     return androidx.lifecycle.viewmodel.compose.viewModel(key = videoId) {
         PlayerViewModel(repository, videoId)
     }
+}
+
+private tailrec fun Context.findNavActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findNavActivity()
+    else -> null
 }
