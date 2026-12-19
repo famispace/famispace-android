@@ -5,11 +5,20 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.navigation.compose.rememberNavController
 import com.famispace.app.ui.navigation.FamiSpaceNavGraph
+import com.famispace.app.ui.screens.splash.SplashScreen
 import com.famispace.app.ui.theme.FamiSpaceTheme
 
 class MainActivity : ComponentActivity() {
@@ -28,12 +37,21 @@ class MainActivity : ComponentActivity() {
                 "LIGHT" -> false
                 else -> isSystemInDarkTheme()
             }
+            var showSplash by rememberSaveable { mutableStateOf(true) }
             FamiSpaceTheme(darkTheme = darkTheme) {
-                val navController = rememberNavController()
-                FamiSpaceNavGraph(
-                    navController = navController,
-                    repository = repository
-                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    val navController = rememberNavController()
+                    FamiSpaceNavGraph(
+                        navController = navController,
+                        repository = repository
+                    )
+                    AnimatedVisibility(
+                        visible = showSplash,
+                        exit = fadeOut()
+                    ) {
+                        SplashScreen(onFinished = { showSplash = false })
+                    }
+                }
             }
         }
     }
