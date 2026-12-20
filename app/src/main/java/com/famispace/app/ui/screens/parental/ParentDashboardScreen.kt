@@ -4048,6 +4048,125 @@ private fun CurateChildVideosView(
                 }
             }
 
+            val parentPicks = data?.parentPicks.orEmpty()
+            if (parentPicks.isNotEmpty()) {
+                item(key = "parent_picks_card") {
+                    val picksMode = (data?.parentPicksMode ?: "TV").uppercase()
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "⭐ Parent Picks (${parentPicks.size})",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Auto-grouped videos not already inside a subscribed playlist (individual picks, channel videos, and approved requests).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        val nextMode = if (picksMode == "TV") "ON_DEMAND" else "TV"
+                                        isBusy = true
+                                        scope.launch {
+                                            repository.setChildPlaylistMode(child.id, "pl-parent-picks", nextMode)
+                                                .onSuccess {
+                                                    reloadCuration(notifyParent = false)
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Parent Picks set to ${if (nextMode == "TV") "TV Mode" else "On-Demand"}",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                                .onFailure { err -> errorMsg = err.message }
+                                            isBusy = false
+                                        }
+                                    },
+                                    enabled = !isBusy,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = if (picksMode == "TV") "📺 TV Mode" else "🎬 On-Demand",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                            parentPicks.forEach { vid ->
+                                val sourceLabel = when (vid.parentPickSource) {
+                                    "INDIVIDUAL" -> "Individually Added"
+                                    "CHANNEL" -> "Subscribed Channel"
+                                    "APPROVED_REQUEST" -> "Approved Request"
+                                    else -> "Parent Pick"
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                                        .padding(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = vid.title,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "$sourceLabel • ${vid.channelTitle}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    TextButton(onClick = { previewingVideo = vid }) {
+                                        Text("Watch", fontSize = 12.sp)
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            isBusy = true
+                                            scope.launch {
+                                                repository.removeChildParentPick(child.id, vid.id)
+                                                    .onSuccess { res ->
+                                                        reloadCuration(notifyParent = true)
+                                                        Toast.makeText(
+                                                            context,
+                                                            if (res.hiddenFromFeed) "Removed and hidden from ${child.name}'s feed"
+                                                            else "Removed from Parent Picks",
+                                                            Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    }
+                                                    .onFailure { err -> errorMsg = err.message }
+                                                isBusy = false
+                                            }
+                                        },
+                                        enabled = !isBusy
+                                    ) {
+                                        Text("Remove", color = PinkLight, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "recommended_playlists_header") {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(

@@ -44,7 +44,8 @@ data class Video(
     @SerializedName("views") val views: Int = 0,
     @SerializedName("tags") val tags: List<String> = emptyList(),
     @SerializedName("religion") val religion: String? = null,
-    @SerializedName("createdAt") val createdAt: String = ""
+    @SerializedName("createdAt") val createdAt: String = "",
+    @SerializedName("parentPickSource") val parentPickSource: String? = null
 )
 
 data class VideoDetailResponse(

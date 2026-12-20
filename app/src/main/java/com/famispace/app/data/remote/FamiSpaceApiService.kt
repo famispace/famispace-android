@@ -302,6 +302,12 @@ interface FamiSpaceApiService {
         @Path("videoId") videoId: String
     ): Response<ApiResponse<AddChildVideoResultDto>>
 
+    @DELETE("parent/children/{childId}/parent-picks/{videoId}")
+    suspend fun removeChildParentPick(
+        @Path("childId") childId: String,
+        @Path("videoId") videoId: String
+    ): Response<ApiResponse<AddChildVideoResultDto>>
+
     @POST("parent/children/{childId}/toddler-wake")
     suspend fun wakeChildToddlerTv(
         @Path("childId") childId: String

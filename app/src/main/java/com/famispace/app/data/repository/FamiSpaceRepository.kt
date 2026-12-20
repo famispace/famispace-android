@@ -1356,6 +1356,20 @@ class FamiSpaceRepository(
         }
     }
 
+    suspend fun removeChildParentPick(childId: String, videoId: String): Result<AddChildVideoResultDto> {
+        return try {
+            val response = api.removeChildParentPick(childId, videoId)
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && body.data != null) {
+                Result.success(body.data)
+            } else {
+                Result.failure(Exception(body?.message ?: "Failed to remove from Parent Picks"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun getParentVideoRequests(): Result<List<ParentVideoRequestDto>> {
         return try {
             val res = api.getParentVideoRequests()

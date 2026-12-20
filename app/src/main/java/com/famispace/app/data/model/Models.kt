@@ -637,7 +637,9 @@ data class ChildCurationDataDto(
     @SerializedName("recommendedPlaylists") val recommendedPlaylists: List<Playlist> = emptyList(),
     @SerializedName("parentPlaylists") val parentPlaylists: List<Playlist> = emptyList(),
     @SerializedName("recommendedChannels") val recommendedChannels: List<Channel> = emptyList(),
-    @SerializedName("addedVideos") val addedVideos: List<Video> = emptyList()
+    @SerializedName("addedVideos") val addedVideos: List<Video> = emptyList(),
+    @SerializedName("parentPicksMode") val parentPicksMode: String = "TV",
+    @SerializedName("parentPicks") val parentPicks: List<Video> = emptyList()
 )
 
 data class ChildPlaylistMutationDto(
@@ -665,6 +667,7 @@ data class AddChildVideoRequest(
 data class AddChildVideoResultDto(
     @SerializedName("childId") val childId: String = "",
     @SerializedName("curatedVideoIds") val curatedVideoIds: List<String> = emptyList(),
+    @SerializedName("hiddenFromFeed") val hiddenFromFeed: Boolean = false,
     @SerializedName("video") val video: Video? = null
 )
 
