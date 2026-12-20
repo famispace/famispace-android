@@ -194,11 +194,16 @@ fun PlayerScreen(
                 state.video != null -> {
                     val video = state.video!!
 
-                    if (isFullscreen) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        // 1. Single stable Video Player Container (kept mounted across fullscreen toggles so playback resumes seamlessly)
                         Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black)
+                            modifier = (if (isFullscreen) {
+                                Modifier.fillMaxSize()
+                            } else {
+                                Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(16f / 9f)
+                            }).background(Color.Black)
                         ) {
                             key(playerRestartKey) {
                                 if (video.sourceType == SourceType.YOUTUBE && !video.youtubeVideoId.isNullOrBlank()) {
@@ -229,86 +234,51 @@ fun PlayerScreen(
                                         )
                                 )
                             }
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (isToddler) {
+                            if (isFullscreen) {
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (isToddler) {
+                                        IconButton(
+                                            onClick = { showToddlerRestartDialog = true },
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(Color(0x88000000))
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Refresh,
+                                                contentDescription = "Restart Video",
+                                                tint = Color.White
+                                            )
+                                        }
+                                    }
                                     IconButton(
-                                        onClick = { showToddlerRestartDialog = true },
+                                        onClick = { onFullscreenChange(false) },
                                         modifier = Modifier
                                             .clip(CircleShape)
                                             .background(Color(0x88000000))
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.Refresh,
-                                            contentDescription = "Restart Video",
+                                            imageVector = Icons.Default.FullscreenExit,
+                                            contentDescription = "Exit Fullscreen",
                                             tint = Color.White
                                         )
                                     }
                                 }
-                                IconButton(
-                                    onClick = { onFullscreenChange(false) },
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(Color(0x88000000))
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.FullscreenExit,
-                                        contentDescription = "Exit Fullscreen",
-                                        tint = Color.White
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 24.dp)
-                    ) {
-                        // 1. Video Player Container
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(16f / 9f)
-                                    .background(Color.Black)
-                            ) {
-                                key(playerRestartKey) {
-                                    if (video.sourceType == SourceType.YOUTUBE && !video.youtubeVideoId.isNullOrBlank()) {
-                                        YouTubePlayerComposable(
-                                            videoId = video.youtubeVideoId,
-                                            controls = !isToddler,
-                                            onVideoEnded = { viewModel.onVideoPlaybackEnded() },
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    } else {
-                                        ExoPlayerComposable(
-                                            mediaUrl = video.sourceUrl,
-                                            useController = !isToddler,
-                                            onVideoEnded = { viewModel.onVideoPlaybackEnded() },
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
-                                }
-                                // Toddler scrub-lock shield: prevents toddler from skipping ahead
-                                if (isToddler) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null,
-                                                onClick = {}
-                                            )
-                                    )
-                                }
                             }
                         }
 
+                        if (!isFullscreen) {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentPadding = PaddingValues(bottom = 24.dp)
+                            ) {
                         // 2. Video Title & Quick Actions
                         item {
                             Column(
@@ -457,7 +427,8 @@ fun PlayerScreen(
                                 )
                             }
                         }
-                    }
+                            }
+                        }
                     }
                 }
             }

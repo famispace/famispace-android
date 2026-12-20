@@ -388,6 +388,7 @@ fun LockedYouTubePlayerComposable(
     videoId: String,
     startSeconds: Float,
     isPaused: Boolean = false,
+    isMuted: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     YouTubeIFramePlayer(
@@ -395,6 +396,7 @@ fun LockedYouTubePlayerComposable(
         controls = false,
         startSeconds = startSeconds.toInt().coerceAtLeast(0),
         isPaused = isPaused,
+        isMuted = isMuted,
         modifier = modifier
     )
 }
@@ -405,6 +407,7 @@ fun LockedExoPlayerComposable(
     mediaUrl: String,
     startPositionMs: Long,
     isPaused: Boolean = false,
+    isMuted: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -413,6 +416,7 @@ fun LockedExoPlayerComposable(
             val mediaItem = MediaItem.fromUri(Uri.parse(mediaUrl))
             setMediaItem(mediaItem)
             seekTo(startPositionMs)
+            volume = if (isMuted) 0f else 1f
             prepare()
             playWhenReady = !isPaused
         }
@@ -420,6 +424,10 @@ fun LockedExoPlayerComposable(
 
     LaunchedEffect(isPaused) {
         if (isPaused) exoPlayer.pause() else exoPlayer.play()
+    }
+
+    LaunchedEffect(isMuted, exoPlayer) {
+        exoPlayer.volume = if (isMuted) 0f else 1f
     }
 
     DisposableEffect(mediaUrl, startPositionMs) {

@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Fullscreen
@@ -111,6 +113,7 @@ fun ToddlerTvPlayerScreen(
     val context = LocalContext.current
     val activity = remember(context) { context.findToddlerActivity() }
     var isPaused by remember { mutableStateOf(false) }
+    var isMuted by remember { mutableStateOf(false) }
     var showRestartDialog by remember { mutableStateOf(false) }
     var restartKey by remember { mutableIntStateOf(0) }
 
@@ -291,39 +294,12 @@ fun ToddlerTvPlayerScreen(
             if (!isFullscreen) {
                 TopAppBar(
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "${channelLoop?.emoji ?: channelEmojiForTopic(topic)} ${channelLoop?.displayTitle ?: topic}",
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Surface(
-                                color = PinkPrimary.copy(alpha = 0.2f),
-                                shape = RoundedCornerShape(99.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Lock,
-                                        contentDescription = null,
-                                        tint = PinkPrimary,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "Linear TV",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = PinkPrimary
-                                    )
-                                }
-                            }
-                        }
+                        Text(
+                            text = "${channelLoop?.emoji ?: channelEmojiForTopic(topic)} ${channelLoop?.displayTitle ?: topic}",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     },
                     navigationIcon = {
                         IconButton(onClick = onBackClick) {
@@ -342,32 +318,8 @@ fun ToddlerTvPlayerScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(end = 6.dp)
+                            modifier = Modifier.padding(end = 12.dp)
                         )
-                        if (currentVideo != null && !isCoolingDown && phase == ToddlerTvPhase.PLAYING) {
-                            IconButton(onClick = { showRestartDialog = true }) {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = "Restart Video from Beginning",
-                                    tint = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            IconButton(onClick = { onFullscreenChange(true) }) {
-                                Icon(
-                                    imageVector = Icons.Default.Fullscreen,
-                                    contentDescription = "Fullscreen",
-                                    tint = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            val isFav = currentVideo.id in favoriteIds
-                            IconButton(onClick = { repository.toggleFavorite(currentVideo.id) }) {
-                                Icon(
-                                    imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                    contentDescription = if (isFav) "Remove Favorite" else "Favorite",
-                                    tint = if (isFav) PinkPrimary else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface,
@@ -466,10 +418,11 @@ fun ToddlerTvPlayerScreen(
                 }
 
                 currentVideo != null -> {
-                    if (isFullscreen) {
+                    Column(modifier = Modifier.fillMaxSize()) {
                         Box(
                             modifier = Modifier
-                                .fillMaxSize()
+                                .fillMaxWidth()
+                                .weight(1f)
                                 .background(Color.Black)
                         ) {
                             key(currentVideo.id, startOffsetForCurrentSlot, restartKey) {
@@ -480,6 +433,7 @@ fun ToddlerTvPlayerScreen(
                                         videoId = currentVideo.youtubeVideoId,
                                         startSeconds = startOffsetForCurrentSlot.toFloat(),
                                         isPaused = isPaused,
+                                        isMuted = isMuted,
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 } else {
@@ -487,6 +441,7 @@ fun ToddlerTvPlayerScreen(
                                         mediaUrl = currentVideo.sourceUrl,
                                         startPositionMs = startOffsetForCurrentSlot * 1000L,
                                         isPaused = isPaused,
+                                        isMuted = isMuted,
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 }
@@ -503,129 +458,108 @@ fun ToddlerTvPlayerScreen(
                                     )
                             )
 
-                            // Immersive floating top overlay
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .align(Alignment.TopCenter)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(Color(0xCC000000), Color.Transparent)
+                            if (isFullscreen) {
+                                // Immersive floating top overlay
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .align(Alignment.TopCenter)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(Color(0xCC000000), Color.Transparent)
+                                            )
                                         )
-                                    )
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                IconButton(
-                                    onClick = { onFullscreenChange(false) },
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(Color(0x88000000))
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.FullscreenExit,
-                                        contentDescription = "Exit Fullscreen",
-                                        tint = Color.White
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.width(12.dp))
-
-                                Text(
-                                    text = currentVideo.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-
-                                Spacer(modifier = Modifier.width(12.dp))
-
-                                IconButton(
-                                    onClick = { isPaused = !isPaused },
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(Color(0x88000000))
-                                ) {
-                                    Icon(
-                                        imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                                        contentDescription = if (isPaused) "Play" else "Pause",
-                                        tint = Color.White
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.width(8.dp))
-
-                                IconButton(
-                                    onClick = { showRestartDialog = true },
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(Color(0x88000000))
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = "Replay Video from Beginning",
-                                        tint = Color.White
-                                    )
-                                }
-
-                                val isFav = currentVideo.id in favoriteIds
-                                IconButton(
-                                    onClick = { repository.toggleFavorite(currentVideo.id) },
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(Color(0x88000000))
-                                ) {
-                                    Icon(
-                                        imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                        contentDescription = if (isFav) "Remove Favorite" else "Favorite",
-                                        tint = if (isFav) PinkPrimary else Color.White
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
-                                    .background(Color.Black)
-                            ) {
-                                key(currentVideo.id, startOffsetForCurrentSlot, restartKey) {
-                                    if (currentVideo.sourceType == SourceType.YOUTUBE &&
-                                        !currentVideo.youtubeVideoId.isNullOrBlank()
+                                    IconButton(
+                                        onClick = { onFullscreenChange(false) },
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0x88000000))
                                     ) {
-                                        LockedYouTubePlayerComposable(
-                                            videoId = currentVideo.youtubeVideoId,
-                                            startSeconds = startOffsetForCurrentSlot.toFloat(),
-                                            isPaused = isPaused,
-                                            modifier = Modifier.fillMaxSize()
+                                        Icon(
+                                            imageVector = Icons.Default.FullscreenExit,
+                                            contentDescription = "Exit Fullscreen",
+                                            tint = Color.White
                                         )
-                                    } else {
-                                        LockedExoPlayerComposable(
-                                            mediaUrl = currentVideo.sourceUrl,
-                                            startPositionMs = startOffsetForCurrentSlot * 1000L,
-                                            isPaused = isPaused,
-                                            modifier = Modifier.fillMaxSize()
+                                    }
+
+                                    Spacer(modifier = Modifier.width(12.dp))
+
+                                    Text(
+                                        text = currentVideo.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+
+                                    Spacer(modifier = Modifier.width(12.dp))
+
+                                    IconButton(
+                                        onClick = { isPaused = !isPaused },
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0x88000000))
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                            contentDescription = if (isPaused) "Play" else "Pause",
+                                            tint = Color.White
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.width(8.dp))
+
+                                    IconButton(
+                                        onClick = { isMuted = !isMuted },
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0x88000000))
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                            contentDescription = if (isMuted) "Unmute" else "Mute",
+                                            tint = if (isMuted) PinkPrimary else Color.White
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.width(8.dp))
+
+                                    IconButton(
+                                        onClick = { showRestartDialog = true },
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0x88000000))
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = "Replay Video from Beginning",
+                                            tint = Color.White
+                                        )
+                                    }
+
+                                    val isFav = currentVideo.id in favoriteIds
+                                    IconButton(
+                                        onClick = { repository.toggleFavorite(currentVideo.id) },
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0x88000000))
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                            contentDescription = if (isFav) "Remove Favorite" else "Favorite",
+                                            tint = if (isFav) PinkPrimary else Color.White
                                         )
                                     }
                                 }
-
-                                // Scrub-lock shield: prevents toddler from tapping YouTube chrome or seeking ahead
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null,
-                                            onClick = {}
-                                        )
-                                )
                             }
+                        }
 
+                        if (!isFullscreen) {
                             // Calm bottom info bar (no scrub bar, no skip ahead)
                             Surface(
                                 color = MaterialTheme.colorScheme.surface,
@@ -654,6 +588,37 @@ fun ToddlerTvPlayerScreen(
                                                 text = "${currentVideo.channelTitle} • Calm Toddler TV Loop (${currentIndex + 1}/${videos.size})",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+
+                                        Spacer(modifier = Modifier.width(8.dp))
+
+                                        IconButton(
+                                            onClick = { isMuted = !isMuted },
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                                contentDescription = if (isMuted) "Unmute" else "Mute",
+                                                tint = if (isMuted) PinkPrimary else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+
+                                        Spacer(modifier = Modifier.width(8.dp))
+
+                                        val isFav = currentVideo.id in favoriteIds
+                                        IconButton(
+                                            onClick = { repository.toggleFavorite(currentVideo.id) },
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                                contentDescription = if (isFav) "Remove Favorite" else "Favorite",
+                                                tint = if (isFav) PinkPrimary else MaterialTheme.colorScheme.onSurface
                                             )
                                         }
 

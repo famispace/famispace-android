@@ -34,6 +34,7 @@ fun YouTubeIFramePlayer(
     controls: Boolean = true,
     startSeconds: Int = 0,
     isPaused: Boolean = false,
+    isMuted: Boolean = false,
     onVideoEnded: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -89,7 +90,8 @@ fun YouTubeIFramePlayer(
             videoId = videoId,
             origin = origin,
             controls = if (controls) 1 else 0,
-            startSeconds = startSeconds.coerceAtLeast(0)
+            startSeconds = startSeconds.coerceAtLeast(0),
+            muted = if (isMuted) 1 else 0
         )
         wv.loadDataWithBaseURL(origin, html, "text/html", "utf-8", null)
     }
@@ -100,6 +102,23 @@ fun YouTubeIFramePlayer(
         wv.evaluateJavascript(
             """
             (function() {
+              var f = document.getElementById('yt-player');
+              if (f && f.contentWindow) {
+                f.contentWindow.postMessage('{"event":"command","func":"$cmd","args":""}', '*');
+              }
+            })();
+            """.trimIndent(),
+            null
+        )
+    }
+
+    LaunchedEffect(isMuted, webViewRef) {
+        val wv = webViewRef ?: return@LaunchedEffect
+        val cmd = if (isMuted) "mute" else "unMute"
+        wv.evaluateJavascript(
+            """
+            (function() {
+              window.__famiMuted = ${if (isMuted) "true" else "false"};
               var f = document.getElementById('yt-player');
               if (f && f.contentWindow) {
                 f.contentWindow.postMessage('{"event":"command","func":"$cmd","args":""}', '*');
@@ -206,14 +225,15 @@ private fun buildYouTubeEmbedHtml(
     videoId: String,
     origin: String,
     controls: Int,
-    startSeconds: Int
+    startSeconds: Int,
+    muted: Int = 0
 ): String {
     val safeVideoId = Uri.encode(videoId)
     val safeOrigin = Uri.encode(origin)
     val embedSrc =
         "https://www.youtube.com/embed/$safeVideoId" +
             "?autoplay=1&playsinline=1&fs=1&rel=0&modestbranding=1&iv_load_policy=3" +
-            "&controls=$controls&start=$startSeconds&enablejsapi=1&origin=$safeOrigin"
+            "&controls=$controls&start=$startSeconds&mute=$muted&enablejsapi=1&origin=$safeOrigin"
     return """
         <!DOCTYPE html>
         <html>
