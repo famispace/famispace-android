@@ -135,10 +135,17 @@ fun FamiSpaceNavGraph(
     }
 
     var lastBackPressAt by remember { mutableLongStateOf(0L) }
+    val isAtRootPage = navBackStackEntry != null && navController.previousBackStackEntry == null
 
-    BackHandler(enabled = currentRoute == Screen.Home.route || currentRoute == Screen.ParentDashboard.route) {
+    BackHandler(
+        enabled = isAtRootPage || (currentRoute == Screen.ParentDashboard.route && parentActiveSection != 0)
+    ) {
         if (currentRoute == Screen.ParentDashboard.route && parentActiveSection != 0) {
             parentActiveSection = 0
+            return@BackHandler
+        }
+        if (navController.previousBackStackEntry != null) {
+            navController.popBackStack()
             return@BackHandler
         }
         val now = System.currentTimeMillis()
