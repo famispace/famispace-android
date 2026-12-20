@@ -47,6 +47,7 @@ fun YouTubeIFramePlayer(
     var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
 
     fun exitFullscreen() {
+        if (customView == null && customViewCallback == null) return
         val act = activity ?: return
         val decor = act.window.decorView as? FrameLayout
         customView?.let { decor?.removeView(it) }

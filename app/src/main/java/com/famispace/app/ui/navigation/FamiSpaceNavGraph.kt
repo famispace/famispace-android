@@ -91,13 +91,17 @@ fun FamiSpaceNavGraph(
 
     var isPlayerFullscreen by remember { mutableStateOf(false) }
 
+    val isPlayerRoute = currentRoute == Screen.Player.route ||
+        currentRoute == Screen.ToddlerTvPlayer.route
+    val isActiveFullscreen = isPlayerRoute && isPlayerFullscreen
+
     val showBottomBar = currentRoute != null &&
         currentRoute != Screen.Login.route &&
         currentRoute != Screen.ProfilePicker.route &&
-        !isPlayerFullscreen
+        !isActiveFullscreen
 
     LaunchedEffect(currentRoute) {
-        if (currentRoute != Screen.Player.route && currentRoute != Screen.ToddlerTvPlayer.route) {
+        if (!isPlayerRoute) {
             isPlayerFullscreen = false
         }
         currentRoute?.let { com.famispace.app.util.CrashReporter.currentRoute = it }
@@ -148,9 +152,9 @@ fun FamiSpaceNavGraph(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
-            contentWindowInsets = if (isPlayerFullscreen) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
-            bottomBar = {
-                if (showBottomBar) {
+            contentWindowInsets = if (isActiveFullscreen) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
+            bottomBar = if (showBottomBar) {
+                {
                     val isParentMode = currentRoute == Screen.ParentDashboard.route ||
                         currentRoute == Screen.ParentalSettings.route ||
                         (repository.isParentMode() && currentRoute !in listOf(
@@ -219,12 +223,14 @@ fun FamiSpaceNavGraph(
                         }
                     )
                 }
+            } else {
+                {}
             }
         ) { innerPadding ->
             NavHost(
                 navController = navController,
                 startDestination = startDest,
-                modifier = if (isPlayerFullscreen) modifier else modifier.padding(innerPadding)
+                modifier = if (isActiveFullscreen) modifier.fillMaxSize() else modifier.padding(innerPadding)
             ) {
                 composable(Screen.Login.route) {
                     LoginScreen(
@@ -412,6 +418,7 @@ fun FamiSpaceNavGraph(
                         repository = repository,
                         topic = topic,
                         onBackClick = { navController.popBackStack() },
+                        isFullscreen = isActiveFullscreen,
                         onFullscreenChange = { isPlayerFullscreen = it }
                     )
                 }
@@ -509,6 +516,7 @@ fun FamiSpaceNavGraph(
                         onChannelClick = { channelId ->
                             navController.navigate(Screen.ChannelDetail.createRoute(channelId))
                         },
+                        isFullscreen = isActiveFullscreen,
                         onFullscreenChange = { isPlayerFullscreen = it }
                     )
                 }

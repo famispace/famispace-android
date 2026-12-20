@@ -70,6 +70,7 @@ fun PlayerScreen(
     onBackClick: () -> Unit,
     onRelatedVideoClick: (String) -> Unit,
     onChannelClick: ((String) -> Unit)? = null,
+    isFullscreen: Boolean = false,
     onFullscreenChange: (Boolean) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -78,7 +79,6 @@ fun PlayerScreen(
     val isToddler = ageFilter == "TODDLER"
     val context = LocalContext.current
     val activity = remember(context) { context.findPlayerActivity() }
-    var isFullscreen by remember { mutableStateOf(false) }
     var showAddToPlaylistDialog by remember { mutableStateOf(false) }
     var kidPlaylists by remember { mutableStateOf<List<KidPlaylist>>(emptyList()) }
     var showCreateInPlayer by remember { mutableStateOf(false) }
@@ -95,7 +95,6 @@ fun PlayerScreen(
     }
 
     LaunchedEffect(isFullscreen) {
-        onFullscreenChange(isFullscreen)
         val act = activity ?: return@LaunchedEffect
         val controller = WindowCompat.getInsetsController(act.window, act.window.decorView)
         if (isFullscreen) {
@@ -121,7 +120,7 @@ fun PlayerScreen(
     }
 
     BackHandler(enabled = isFullscreen) {
-        isFullscreen = false
+        onFullscreenChange(false)
     }
 
     Scaffold(
@@ -150,7 +149,7 @@ fun PlayerScreen(
                                     )
                                 }
                             }
-                            IconButton(onClick = { isFullscreen = true }) {
+                            IconButton(onClick = { onFullscreenChange(true) }) {
                                 Icon(
                                     imageVector = Icons.Default.Fullscreen,
                                     contentDescription = "Fullscreen",
@@ -252,7 +251,7 @@ fun PlayerScreen(
                                     }
                                 }
                                 IconButton(
-                                    onClick = { isFullscreen = false },
+                                    onClick = { onFullscreenChange(false) },
                                     modifier = Modifier
                                         .clip(CircleShape)
                                         .background(Color(0x88000000))

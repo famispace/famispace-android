@@ -89,6 +89,7 @@ fun ToddlerTvPlayerScreen(
     repository: FamiSpaceRepository,
     topic: String,
     onBackClick: () -> Unit,
+    isFullscreen: Boolean = false,
     onFullscreenChange: (Boolean) -> Unit = {}
 ) {
     val prefs = remember { repository.getPreferences() }
@@ -109,13 +110,11 @@ fun ToddlerTvPlayerScreen(
 
     val context = LocalContext.current
     val activity = remember(context) { context.findToddlerActivity() }
-    var isFullscreen by remember { mutableStateOf(false) }
     var isPaused by remember { mutableStateOf(false) }
     var showRestartDialog by remember { mutableStateOf(false) }
     var restartKey by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(isFullscreen) {
-        onFullscreenChange(isFullscreen)
         val act = activity ?: return@LaunchedEffect
         val controller = WindowCompat.getInsetsController(act.window, act.window.decorView)
         if (isFullscreen) {
@@ -141,7 +140,7 @@ fun ToddlerTvPlayerScreen(
     }
 
     BackHandler(enabled = isFullscreen) {
-        isFullscreen = false
+        onFullscreenChange(false)
     }
 
     LaunchedEffect(topic) {
@@ -353,7 +352,7 @@ fun ToddlerTvPlayerScreen(
                                     tint = MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            IconButton(onClick = { isFullscreen = true }) {
+                            IconButton(onClick = { onFullscreenChange(true) }) {
                                 Icon(
                                     imageVector = Icons.Default.Fullscreen,
                                     contentDescription = "Fullscreen",
@@ -518,7 +517,7 @@ fun ToddlerTvPlayerScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 IconButton(
-                                    onClick = { isFullscreen = false },
+                                    onClick = { onFullscreenChange(false) },
                                     modifier = Modifier
                                         .clip(CircleShape)
                                         .background(Color(0x88000000))
@@ -661,7 +660,7 @@ fun ToddlerTvPlayerScreen(
                                         Spacer(modifier = Modifier.width(8.dp))
 
                                         IconButton(
-                                            onClick = { isFullscreen = true },
+                                            onClick = { onFullscreenChange(true) },
                                             modifier = Modifier
                                                 .clip(CircleShape)
                                                 .background(MaterialTheme.colorScheme.surfaceVariant)
