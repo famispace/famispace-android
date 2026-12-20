@@ -43,6 +43,11 @@ class FamiSpaceRepository(
         _oauthCallbackFlow.tryEmit(uri)
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun clearOAuthCallback() {
+        _oauthCallbackFlow.resetReplayCache()
+    }
+
     fun getGoogleMobileOAuthStartUrl(): String {
         val base = preferences.backendUrl.trimEnd('/')
         return "$base/auth/google/mobile/start"
@@ -168,6 +173,7 @@ class FamiSpaceRepository(
     }
 
     fun logout() {
+        clearOAuthCallback()
         preferences.clearAuthSession()
         NetworkModule.updateAuthToken("")
     }

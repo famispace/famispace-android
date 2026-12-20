@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity() {
         val data = intent.data ?: return
         if (data.scheme == "famispace" && data.host == "auth-callback") {
             repository.emitOAuthCallback(data)
+            intent.data = null
         }
     }
 }

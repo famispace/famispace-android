@@ -71,6 +71,7 @@ fun LoginScreen(
 
     LaunchedEffect(Unit) {
         repository.oauthCallbackFlow.collect { uri ->
+            repository.clearOAuthCallback()
             val err = uri.getQueryParameter("error")
             val token = uri.getQueryParameter("token")
             if (!err.isNullOrBlank()) {
