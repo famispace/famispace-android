@@ -33,13 +33,45 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew assembleDebug --no-daemon -PappVersionCode=${{ github.run_number }} -PappVersionName=1.0.${{ github.run_number }}
 
+      - name: Prepare release signing keystore
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "${RUNNER_TEMP}/release.keystore"
+            echo "ANDROID_KEYSTORE_PATH=${RUNNER_TEMP}/release.keystore" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "Note: ANDROID_KEYSTORE_* secrets not configured; building unsigned release AAB."
+          fi
+
+      - name: Build Release AAB
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew bundleRelease --no-daemon -PappVersionCode=${{ github.run_number }} -PappVersionName=1.0.${{ github.run_number }}
+          cp app/build/outputs/bundle/release/app-release.aab "app/build/outputs/bundle/release/FamiSpace-v1.0.${{ github.run_number }}-release.aab"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: FamiSpace-apk
           path: app/build/outputs/apk/debug/*.apk
 
-      - name: Move latest tag & publish APK to Latest Release
+      - name: Upload AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FamiSpace-aab
+          path: app/build/outputs/bundle/release/FamiSpace-v*-release.aab
+
+      - name: Move latest tag & publish APK and AAB to Latest Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -48,9 +80,13 @@ jobs:
           git tag -f latest "${{ github.sha }}"
           git push -f origin latest
           gh release delete latest -y 2>/dev/null || true
-          gh release create latest app/build/outputs/apk/debug/*.apk \
+          SIGN_NOTE="unsigned (set ANDROID_KEYSTORE_* secrets for Play-ready signing)"
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+            SIGN_NOTE="signed"
+          fi
+          gh release create latest app/build/outputs/apk/debug/*.apk app/build/outputs/bundle/release/FamiSpace-v*-release.aab \
             --title "FamiSpace Android (v1.0.${{ github.run_number }})" \
-            --notes "Automated build from \`${{ github.sha }}\` (run #${{ github.run_number }})." \
+            --notes "Automated build from \`${{ github.sha }}\` (run #${{ github.run_number }}). Release AAB: ${SIGN_NOTE}." \
             --latest
 
       - name: Capture build metadata
