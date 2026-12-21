@@ -64,6 +64,7 @@ import com.famispace.app.data.model.WeeklyInsightsDataDto
 import com.famispace.app.data.model.displaySubtitle
 import com.famispace.app.data.repository.FamiSpaceRepository
 import com.famispace.app.ui.components.ChildAvatarImage
+import com.famispace.app.ui.components.FamilyLinkTipsCard
 import com.famispace.app.ui.components.ShareYouTubeApproveSheet
 import com.famispace.app.ui.components.YouTubeIFramePlayer
 import com.famispace.app.ui.components.childDefaultAvatar
@@ -589,6 +590,12 @@ fun ParentDashboardScreen(
                         text = "Single-use code • Expires in 10 minutes",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Tip: After pairing, block YouTube & browsers in Family Link so this device stays FamiSpace-only.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BlueSecondary,
+                        textAlign = TextAlign.Center
                     )
                 }
             },
@@ -1500,6 +1507,8 @@ private fun ControlsTab(
                 }
             }
         }
+
+        FamilyLinkTipsCard()
 
         Card(
             shape = RoundedCornerShape(16.dp),

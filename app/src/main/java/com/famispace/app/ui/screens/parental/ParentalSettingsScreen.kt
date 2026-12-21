@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.famispace.app.data.repository.FamiSpaceRepository
+import com.famispace.app.ui.components.FamilyLinkTipsCard
 import com.famispace.app.ui.theme.GreenSuccess
 import com.famispace.app.ui.theme.PinkPrimary
 import kotlinx.coroutines.launch
@@ -465,6 +466,8 @@ fun ParentalSettingsScreen(
                     }
                 }
             }
+
+            FamilyLinkTipsCard()
 
             // 4. Signed-In Account Session
             SettingsSectionCard(title = "Account Session") {
