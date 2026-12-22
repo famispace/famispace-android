@@ -113,6 +113,9 @@ fun ToddlerTvPlayerScreen(
     var elapsedInVideo by remember { mutableIntStateOf(0) }
     var startOffsetForCurrentSlot by remember { mutableIntStateOf(0) }
     var sessionWatchedSeconds by remember { mutableIntStateOf(prefs.toddlerSessionWatchedSeconds) }
+    var breatherCount by remember { mutableIntStateOf(0) }
+    var activeBreatherNextIndex by remember { mutableIntStateOf(0) }
+    var activeBreatherIsWindDown by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val activity = remember(context) { context.findToddlerActivity() }
@@ -229,6 +232,24 @@ fun ToddlerTvPlayerScreen(
     val currentVideo = videos.getOrNull(currentIndex)
     val loopBudgetSeconds = (prefs.toddlerLoopMinutes.coerceAtLeast(5)) * 60
 
+    fun finishBreather() {
+        val nextIdx = activeBreatherNextIndex.coerceIn(0, (videos.size - 1).coerceAtLeast(0))
+        isPaused = false
+        currentIndex = nextIdx
+        elapsedInVideo = 0
+        startOffsetForCurrentSlot = 0
+        breatherCount += 1
+        prefs.saveToddlerPlayhead(
+            topic,
+            ParentalPreferences.ToddlerPlayhead(
+                index = nextIdx,
+                elapsedSeconds = 0,
+                lastLeftAtMs = System.currentTimeMillis()
+            )
+        )
+        phase = ToddlerTvPhase.PLAYING
+    }
+
     // Phase state machine
     LaunchedEffect(phase, currentIndex, isLoading, isCoolingDown, isQuietHours, videos.size) {
         if (isLoading || isCoolingDown || isQuietHours || videos.isEmpty()) return@LaunchedEffect
@@ -253,6 +274,14 @@ fun ToddlerTvPlayerScreen(
                             if (sessionWatchedSeconds >= loopBudgetSeconds) {
                                 phase = ToddlerTvPhase.SIGNOFF
                             } else {
+                                val remainingBudget = loopBudgetSeconds - sessionWatchedSeconds
+                                val windDown = remainingBudget <= 210
+                                activeBreatherIsWindDown = windDown
+                                activeBreatherNextIndex = if (windDown) {
+                                    pickWindDownIndex(videos, currentIndex)
+                                } else {
+                                    (currentIndex + 1) % videos.size
+                                }
                                 phase = ToddlerTvPhase.BREATHER
                             }
                         }
@@ -260,26 +289,7 @@ fun ToddlerTvPlayerScreen(
                 }
             }
             ToddlerTvPhase.BREATHER -> {
-                val remainingBudget = loopBudgetSeconds - sessionWatchedSeconds
-                val nextIdx = if (remainingBudget <= 210) {
-                    pickWindDownIndex(videos, currentIndex)
-                } else {
-                    (currentIndex + 1) % videos.size
-                }
-                delay(3500L)
-                isPaused = false
-                currentIndex = nextIdx
-                elapsedInVideo = 0
-                startOffsetForCurrentSlot = 0
-                prefs.saveToddlerPlayhead(
-                    topic,
-                    ParentalPreferences.ToddlerPlayhead(
-                        index = nextIdx,
-                        elapsedSeconds = 0,
-                        lastLeftAtMs = System.currentTimeMillis()
-                    )
-                )
-                phase = ToddlerTvPhase.PLAYING
+                // Auto-advance is driven by ToddlerBreatherActivityCard (timer or gentle bubble completion).
             }
             ToddlerTvPhase.SIGNOFF -> {
                 prefs.startToddlerCooldown()
@@ -395,19 +405,18 @@ fun ToddlerTvPlayerScreen(
                 }
 
                 phase == ToddlerTvPhase.BREATHER -> {
-                    val remainingBudget = loopBudgetSeconds - sessionWatchedSeconds
-                    val nextIdx = if (remainingBudget <= 210) {
-                        pickWindDownIndex(videos, currentIndex)
-                    } else {
-                        (currentIndex + 1) % videos.size
-                    }
-                    val nextTitle = videos.getOrNull(nextIdx)?.title ?: "Next gentle story"
-                    ToddlerBumperCard(
-                        emoji = "🌿",
-                        title = "Take a gentle breath...",
-                        subtitle = "Up next: $nextTitle",
-                        gradient = listOf(Color(0xFF132A2E), Color(0xFF1F4046)),
-                        showProgress = true
+                    val nextTitle = videos.getOrNull(activeBreatherNextIndex)?.title ?: "Next gentle story"
+                    val breatherType = selectToddlerBreatherType(
+                        breatherIndex = breatherCount,
+                        isWindDown = activeBreatherIsWindDown
+                    )
+                    ToddlerBreatherActivityCard(
+                        breatherType = breatherType,
+                        breatherIndex = breatherCount,
+                        isWindDown = activeBreatherIsWindDown,
+                        isMuted = isMuted,
+                        nextTitle = nextTitle,
+                        onComplete = { finishBreather() }
                     )
                 }
 
