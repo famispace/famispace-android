@@ -15,6 +15,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -3683,6 +3684,29 @@ private fun CurateChildVideosView(
     var previewingPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var previewingChannel by remember { mutableStateOf<Channel?>(null) }
     var previewingVideo by remember { mutableStateOf<Video?>(null) }
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var showParentPicksScreen by remember { mutableStateOf(false) }
+    var pendingThumbTarget by remember { mutableStateOf<((String) -> Unit)?>(null) }
+    val playlistThumbPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        val callback = pendingThumbTarget
+        pendingThumbTarget = null
+        if (uri != null && callback != null) {
+            isBusy = true
+            scope.launch {
+                val dataUrl = withContext(Dispatchers.IO) {
+                    compressThumbnailUriToDataUrl(context, uri)
+                }
+                isBusy = false
+                if (dataUrl == null) {
+                    Toast.makeText(context, "Could not read selected image.", Toast.LENGTH_SHORT).show()
+                } else {
+                    callback(dataUrl)
+                }
+            }
+        }
+    }
 
     fun reloadCuration(notifyParent: Boolean = false) {
         scope.launch {
@@ -3706,36 +3730,124 @@ private fun CurateChildVideosView(
         reloadCuration()
     }
 
+    if (showParentPicksScreen) {
+        ManageParentPicksView(
+            child = child,
+            parentPicks = curationData?.parentPicks.orEmpty(),
+            parentPicksMode = curationData?.parentPicksMode ?: "TV",
+            isBusy = isBusy,
+            errorMsg = errorMsg,
+            onBack = { showParentPicksScreen = false },
+            onToggleMode = { nextMode ->
+                isBusy = true
+                scope.launch {
+                    repository.setChildPlaylistMode(child.id, "pl-parent-picks", nextMode)
+                        .onSuccess {
+                            reloadCuration(notifyParent = false)
+                            Toast.makeText(
+                                context,
+                                "Parent Picks set to ${if (nextMode == "TV") "TV Mode" else "On-Demand"}",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        .onFailure { err -> errorMsg = err.message }
+                    isBusy = false
+                }
+            },
+            onWatch = { vid -> previewingVideo = vid },
+            onRemove = { vid ->
+                isBusy = true
+                scope.launch {
+                    repository.removeChildParentPick(child.id, vid.id)
+                        .onSuccess { res ->
+                            reloadCuration(notifyParent = true)
+                            Toast.makeText(
+                                context,
+                                if (res.hiddenFromFeed) "Removed and hidden from ${child.name}'s feed"
+                                else "Removed from Parent Picks",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        .onFailure { err -> errorMsg = err.message }
+                    isBusy = false
+                }
+            }
+        )
+        previewingVideo?.let { vid ->
+            VideoPreviewDialog(
+                video = vid,
+                onDismiss = { previewingVideo = null }
+            )
+        }
+        return
+    }
+
     BackHandler(enabled = !isBusy) { onBack() }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "${child.name} • Curate Videos",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Add videos or choose Team FamiSpace playlists",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack, enabled = !isBusy) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+            Column {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(
+                                text = "${child.name} • Curate Videos",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (isBusy) "Updating changes…" else "Add videos or choose Team FamiSpace playlists",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isBusy) PinkPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack, enabled = !isBusy) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    actions = {
+                        if (isBusy) {
+                            Surface(
+                                color = PinkPrimary.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier.padding(end = 12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(12.dp),
+                                        strokeWidth = 2.dp,
+                                        color = PinkPrimary
+                                    )
+                                    Text(
+                                        text = "Updating…",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PinkPrimary
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
                 )
-            )
+                if (isBusy) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = PinkPrimary,
+                        trackColor = PinkPrimary.copy(alpha = 0.15f)
+                    )
+                }
+            }
         }
     ) { innerPadding ->
         if (isLoading && curationData == null) {
@@ -4061,115 +4173,39 @@ private fun CurateChildVideosView(
             if (parentPicks.isNotEmpty()) {
                 item(key = "parent_picks_card") {
                     val picksMode = (data?.parentPicksMode ?: "TV").uppercase()
+                    val modeLabel = if (picksMode == "TV") "📺 TV Mode" else "🎬 On-Demand"
                     Card(
                         shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        modifier = Modifier.clickable { showParentPicksScreen = true }
                     ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "⭐ Parent Picks (${parentPicks.size})",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "Auto-grouped videos not already inside a subscribed playlist (individual picks, channel videos, and approved requests).",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                OutlinedButton(
-                                    onClick = {
-                                        val nextMode = if (picksMode == "TV") "ON_DEMAND" else "TV"
-                                        isBusy = true
-                                        scope.launch {
-                                            repository.setChildPlaylistMode(child.id, "pl-parent-picks", nextMode)
-                                                .onSuccess {
-                                                    reloadCuration(notifyParent = false)
-                                                    Toast.makeText(
-                                                        context,
-                                                        "Parent Picks set to ${if (nextMode == "TV") "TV Mode" else "On-Demand"}",
-                                                        Toast.LENGTH_SHORT
-                                                    ).show()
-                                                }
-                                                .onFailure { err -> errorMsg = err.message }
-                                            isBusy = false
-                                        }
-                                    },
-                                    enabled = !isBusy,
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = if (picksMode == "TV") "📺 TV Mode" else "🎬 On-Demand",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "⭐ Parent Picks (${parentPicks.size})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "$modeLabel • Auto-grouped videos not in a subscribed playlist",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            parentPicks.forEach { vid ->
-                                val sourceLabel = when (vid.parentPickSource) {
-                                    "INDIVIDUAL" -> "Individually Added"
-                                    "CHANNEL" -> "Subscribed Channel"
-                                    "APPROVED_REQUEST" -> "Approved Request"
-                                    else -> "Parent Pick"
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                                        .padding(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = vid.title,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = "$sourceLabel • ${vid.channelTitle}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    TextButton(onClick = { previewingVideo = vid }) {
-                                        Text("Watch", fontSize = 12.sp)
-                                    }
-                                    TextButton(
-                                        onClick = {
-                                            isBusy = true
-                                            scope.launch {
-                                                repository.removeChildParentPick(child.id, vid.id)
-                                                    .onSuccess { res ->
-                                                        reloadCuration(notifyParent = true)
-                                                        Toast.makeText(
-                                                            context,
-                                                            if (res.hiddenFromFeed) "Removed and hidden from ${child.name}'s feed"
-                                                            else "Removed from Parent Picks",
-                                                            Toast.LENGTH_SHORT
-                                                        ).show()
-                                                    }
-                                                    .onFailure { err -> errorMsg = err.message }
-                                                isBusy = false
-                                            }
-                                        },
-                                        enabled = !isBusy
-                                    ) {
-                                        Text("Remove", color = PinkLight, fontSize = 12.sp)
-                                    }
-                                }
+                            Button(
+                                onClick = { showParentPicksScreen = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text("Manage", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -4355,10 +4391,18 @@ private fun CurateChildVideosView(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Create or edit playlists in Curate Center on the web, then choose them here.",
+                            text = "Create your own playlists and optionally publish them for other parents.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    Button(
+                        onClick = { showCreatePlaylistDialog = true },
+                        enabled = !isBusy,
+                        colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("+ Create", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -4558,6 +4602,178 @@ private fun CurateChildVideosView(
                 }
             }
         }
+    }
+
+    if (showCreatePlaylistDialog) {
+        val isToddlerForDialog = (curationData?.childAgeRating ?: child.ageRating).equals("TODDLER", ignoreCase = true)
+        var newTitle by remember { mutableStateOf("") }
+        var newThumb by remember { mutableStateOf("") }
+        var newMode by remember { mutableStateOf(if (isToddlerForDialog) "TV" else "ON_DEMAND") }
+        var newPublish by remember { mutableStateOf(false) }
+        val candidateVideos = remember(curationData) {
+            ((curationData?.addedVideos.orEmpty()) + (curationData?.parentPicks.orEmpty()))
+                .distinctBy { it.id }
+        }
+        var selectedVideoIds by remember { mutableStateOf(emptySet<String>()) }
+
+        AlertDialog(
+            onDismissRequest = { if (!isBusy) showCreatePlaylistDialog = false },
+            title = { Text("Create Custom Playlist", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = newTitle,
+                        onValueChange = { newTitle = it },
+                        label = { Text("Playlist title") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Playlist Thumbnail (optional)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (newThumb.isNotBlank()) {
+                            AsyncImage(
+                                model = newThumb,
+                                contentDescription = "Selected playlist thumbnail",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(16f / 9f)
+                                    .clip(RoundedCornerShape(10.dp))
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    pendingThumbTarget = { dataUrl -> newThumb = dataUrl }
+                                    playlistThumbPickerLauncher.launch("image/*")
+                                },
+                                enabled = !isBusy
+                            ) {
+                                Text(if (newThumb.isBlank()) "Upload Image" else "Change Image")
+                            }
+                            if (newThumb.isNotBlank()) {
+                                TextButton(
+                                    onClick = { newThumb = "" },
+                                    enabled = !isBusy
+                                ) {
+                                    Text("Remove")
+                                }
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = newMode == "TV",
+                            onClick = { newMode = "TV" },
+                            label = { Text("📺 TV Mode") }
+                        )
+                        FilterChip(
+                            selected = newMode == "ON_DEMAND",
+                            onClick = { newMode = "ON_DEMAND" },
+                            label = { Text("🎬 On-Demand") }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { newPublish = !newPublish },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = newPublish, onCheckedChange = { newPublish = it })
+                        Text("Publish for other parents", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (candidateVideos.isEmpty()) {
+                        Text(
+                            text = "Optional: you can add videos to this playlist later.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Text(
+                            text = "Videos (${selectedVideoIds.size} selected — optional)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        candidateVideos.forEach { vid ->
+                            val checked = vid.id in selectedVideoIds
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedVideoIds = if (checked) selectedVideoIds - vid.id else selectedVideoIds + vid.id
+                                    },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { next ->
+                                        selectedVideoIds = if (next) selectedVideoIds + vid.id else selectedVideoIds - vid.id
+                                    }
+                                )
+                                Text(
+                                    text = vid.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val cleanTitle = newTitle.trim()
+                        if (cleanTitle.isBlank()) {
+                            errorMsg = "Playlist title is required."
+                            return@Button
+                        }
+                        isBusy = true
+                        scope.launch {
+                            repository.createParentPlaylist(
+                                title = cleanTitle,
+                                thumbnailUrl = newThumb.trim().ifBlank { null },
+                                ageRating = curationData?.childAgeRating ?: child.ageRating,
+                                mode = newMode,
+                                isPublished = newPublish,
+                                videoIds = selectedVideoIds.toList()
+                            ).onSuccess { created ->
+                                repository.toggleChildPlaylist(child.id, created.id, add = true)
+                                showCreatePlaylistDialog = false
+                                Toast.makeText(context, "Playlist created!", Toast.LENGTH_SHORT).show()
+                                reloadCuration(notifyParent = true)
+                            }.onFailure { err ->
+                                errorMsg = err.message ?: "Failed to create playlist"
+                            }
+                            isBusy = false
+                        }
+                    },
+                    enabled = !isBusy,
+                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                ) {
+                    Text(if (isBusy) "Creating…" else "Create", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showCreatePlaylistDialog = false },
+                    enabled = !isBusy
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     previewingChannel?.let { ch ->
@@ -5097,6 +5313,291 @@ private fun PlaylistPreviewDialog(
                                 colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
                             ) {
                                 Text("+ Add to Child", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun ManageParentPicksView(
+    child: ParentChildDto,
+    parentPicks: List<Video>,
+    parentPicksMode: String,
+    isBusy: Boolean,
+    errorMsg: String?,
+    onBack: () -> Unit,
+    onToggleMode: (String) -> Unit,
+    onWatch: (Video) -> Unit,
+    onRemove: (Video) -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    var sourceFilter by remember { mutableStateOf("ALL") } // ALL, INDIVIDUAL, CHANNEL, APPROVED_REQUEST
+
+    val normalizedMode = parentPicksMode.uppercase()
+    val filteredVideos = remember(parentPicks, searchQuery, sourceFilter) {
+        val q = searchQuery.trim().lowercase()
+        parentPicks.filter { v ->
+            val src = v.parentPickSource ?: "INDIVIDUAL"
+            val matchesSource = sourceFilter == "ALL" || src == sourceFilter
+            val matchesQuery = q.isEmpty() ||
+                v.title.lowercase().contains(q) ||
+                v.channelTitle.lowercase().contains(q) ||
+                v.category.lowercase().contains(q)
+            matchesSource && matchesQuery
+        }
+    }
+
+    BackHandler(enabled = !isBusy) { onBack() }
+
+    Scaffold(
+        topBar = {
+            Column {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(
+                                text = "${child.name} • Parent Picks",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (isBusy) "Updating changes…" else "${parentPicks.size} video(s) not in a subscribed playlist",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isBusy) PinkPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack, enabled = !isBusy) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    actions = {
+                        if (isBusy) {
+                            Surface(
+                                color = PinkPrimary.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier.padding(end = 12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(12.dp),
+                                        strokeWidth = 2.dp,
+                                        color = PinkPrimary
+                                    )
+                                    Text(
+                                        text = "Updating…",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PinkPrimary
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
+                )
+                if (isBusy) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = PinkPrimary,
+                        trackColor = PinkPrimary.copy(alpha = 0.15f)
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (errorMsg != null) {
+                item(key = "pp_error") {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = errorMsg,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+            }
+
+            item(key = "pp_mode_card") {
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Playback Mode",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (normalizedMode == "TV") {
+                                    "Plays as a calm looping TV channel"
+                                } else {
+                                    "Kids pick videos on demand"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                onToggleMode(if (normalizedMode == "TV") "ON_DEMAND" else "TV")
+                            },
+                            enabled = !isBusy
+                        ) {
+                            Text(
+                                text = if (normalizedMode == "TV") "📺 TV Mode" else "🎬 On-Demand",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "pp_filters") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search title, channel, or category…") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val filters = listOf(
+                            "ALL" to "All (${parentPicks.size})",
+                            "INDIVIDUAL" to "Individual",
+                            "CHANNEL" to "Channel",
+                            "APPROVED_REQUEST" to "Approved Request"
+                        )
+                        filters.forEach { (key, label) ->
+                            FilterChip(
+                                selected = sourceFilter == key,
+                                onClick = { sourceFilter = key },
+                                label = { Text(label, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (filteredVideos.isEmpty()) {
+                item(key = "pp_empty") {
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Text(
+                            text = if (parentPicks.isEmpty()) {
+                                "No videos left in Parent Picks. All allowed videos are inside subscribed playlists."
+                            } else {
+                                "No videos match your search or filter."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(20.dp)
+                        )
+                    }
+                }
+            } else {
+                items(filteredVideos, key = { "pp_${it.id}" }) { vid ->
+                    val sourceLabel = when (vid.parentPickSource) {
+                        "INDIVIDUAL" -> "Individually Added"
+                        "CHANNEL" -> "Subscribed Channel"
+                        "APPROVED_REQUEST" -> "Approved Request"
+                        else -> "Parent Pick"
+                    }
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (vid.thumbnailUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = vid.thumbnailUrl,
+                                    contentDescription = vid.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(width = 72.dp, height = 46.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = vid.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "$sourceLabel • ${vid.channelTitle}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                TextButton(
+                                    onClick = { onWatch(vid) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Watch", fontSize = 12.sp)
+                                }
+                                TextButton(
+                                    onClick = { onRemove(vid) },
+                                    enabled = !isBusy,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Remove", color = PinkLight, fontSize = 12.sp)
+                                }
                             }
                         }
                     }
