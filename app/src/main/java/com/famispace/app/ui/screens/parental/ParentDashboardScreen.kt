@@ -857,13 +857,14 @@ private fun VideoRequestsTab(
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
+                    val isRejected = req.status.equals("REJECTED", ignoreCase = true)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
                             onClick = { onPreviewVideo(req) },
-                            modifier = if (isPending) Modifier.weight(1f) else Modifier.fillMaxWidth()
+                            modifier = if (isPending || isRejected) Modifier.weight(1f) else Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
@@ -877,6 +878,15 @@ private fun VideoRequestsTab(
                             ) {
                                 Text("Decline")
                             }
+                            Button(
+                                onClick = { onDecide(req.id, "APPROVED") },
+                                enabled = busyRequestId != req.id,
+                                colors = ButtonDefaults.buttonColors(containerColor = GreenSuccess),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Approve", color = Color.Black, fontWeight = FontWeight.Bold)
+                            }
+                        } else if (isRejected) {
                             Button(
                                 onClick = { onDecide(req.id, "APPROVED") },
                                 enabled = busyRequestId != req.id,
@@ -1023,6 +1033,7 @@ private fun ParentVideoPreviewDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
+                val isRejected = request.status.equals("REJECTED", ignoreCase = true)
                 if (isPending) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1037,6 +1048,29 @@ private fun ParentVideoPreviewDialog(
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Decline")
+                        }
+                        Button(
+                            onClick = {
+                                onDecide(request.id, "APPROVED")
+                                onDismiss()
+                            },
+                            enabled = !isBusy,
+                            colors = ButtonDefaults.buttonColors(containerColor = GreenSuccess),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Approve", color = Color.Black, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                } else if (isRejected) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Close")
                         }
                         Button(
                             onClick = {
@@ -3731,9 +3765,12 @@ private fun CurateChildVideosView(
     }
 
     if (showParentPicksScreen) {
+        var previewingRequest by remember { mutableStateOf<ParentVideoRequestDto?>(null) }
         ManageParentPicksView(
             child = child,
             parentPicks = curationData?.parentPicks.orEmpty(),
+            hiddenParentPicks = curationData?.hiddenParentPicks.orEmpty(),
+            unapprovedRequests = curationData?.unapprovedRequests.orEmpty(),
             parentPicksMode = curationData?.parentPicksMode ?: "TV",
             isBusy = isBusy,
             errorMsg = errorMsg,
@@ -3759,12 +3796,44 @@ private fun CurateChildVideosView(
                 isBusy = true
                 scope.launch {
                     repository.removeChildParentPick(child.id, vid.id)
-                        .onSuccess { res ->
+                        .onSuccess {
                             reloadCuration(notifyParent = true)
                             Toast.makeText(
                                 context,
-                                if (res.hiddenFromFeed) "Removed and hidden from ${child.name}'s feed"
-                                else "Removed from Parent Picks",
+                                "Removed from Parent Picks (still approved — add back anytime under Removed)",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        .onFailure { err -> errorMsg = err.message }
+                    isBusy = false
+                }
+            },
+            onRestore = { vid ->
+                isBusy = true
+                scope.launch {
+                    repository.addChildCuratedVideo(child.id, videoId = vid.id)
+                        .onSuccess {
+                            reloadCuration(notifyParent = true)
+                            Toast.makeText(
+                                context,
+                                "Added back to Parent Picks!",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        .onFailure { err -> errorMsg = err.message }
+                    isBusy = false
+                }
+            },
+            onPreviewRequest = { req -> previewingRequest = req },
+            onApproveRequest = { req ->
+                isBusy = true
+                scope.launch {
+                    repository.decideParentVideoRequest(req.id, "APPROVED")
+                        .onSuccess {
+                            reloadCuration(notifyParent = true)
+                            Toast.makeText(
+                                context,
+                                "Approved and added to Parent Picks!",
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -3777,6 +3846,30 @@ private fun CurateChildVideosView(
             VideoPreviewDialog(
                 video = vid,
                 onDismiss = { previewingVideo = null }
+            )
+        }
+        previewingRequest?.let { req ->
+            ParentVideoPreviewDialog(
+                request = req,
+                isPending = req.status.equals("PENDING", ignoreCase = true),
+                isBusy = isBusy,
+                onDismiss = { previewingRequest = null },
+                onDecide = { id, dec ->
+                    isBusy = true
+                    scope.launch {
+                        repository.decideParentVideoRequest(id, dec)
+                            .onSuccess {
+                                reloadCuration(notifyParent = true)
+                                Toast.makeText(
+                                    context,
+                                    if (dec == "APPROVED") "Approved and added to Parent Picks!" else "Request declined",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            .onFailure { err -> errorMsg = err.message }
+                        isBusy = false
+                    }
+                }
             )
         }
         return
@@ -4170,10 +4263,17 @@ private fun CurateChildVideosView(
             }
 
             val parentPicks = data?.parentPicks.orEmpty()
-            if (parentPicks.isNotEmpty()) {
+            val hiddenParentPicks = data?.hiddenParentPicks.orEmpty()
+            val unapprovedRequests = data?.unapprovedRequests.orEmpty()
+            if (parentPicks.isNotEmpty() || hiddenParentPicks.isNotEmpty() || unapprovedRequests.isNotEmpty()) {
                 item(key = "parent_picks_card") {
                     val picksMode = (data?.parentPicksMode ?: "TV").uppercase()
                     val modeLabel = if (picksMode == "TV") "📺 TV Mode" else "🎬 On-Demand"
+                    val extraParts = buildList {
+                        if (hiddenParentPicks.isNotEmpty()) add("${hiddenParentPicks.size} removed")
+                        if (unapprovedRequests.isNotEmpty()) add("${unapprovedRequests.size} not approved")
+                    }
+                    val subtitleSuffix = if (extraParts.isNotEmpty()) " • ${extraParts.joinToString(", ")}" else ""
                     Card(
                         shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -4193,7 +4293,7 @@ private fun CurateChildVideosView(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "$modeLabel • Auto-grouped videos not in a subscribed playlist",
+                                    text = "$modeLabel • Auto-grouped videos not in a subscribed playlist$subtitleSuffix",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
@@ -5327,14 +5427,20 @@ private fun PlaylistPreviewDialog(
 private fun ManageParentPicksView(
     child: ParentChildDto,
     parentPicks: List<Video>,
+    hiddenParentPicks: List<Video>,
+    unapprovedRequests: List<ParentVideoRequestDto>,
     parentPicksMode: String,
     isBusy: Boolean,
     errorMsg: String?,
     onBack: () -> Unit,
     onToggleMode: (String) -> Unit,
     onWatch: (Video) -> Unit,
-    onRemove: (Video) -> Unit
+    onRemove: (Video) -> Unit,
+    onRestore: (Video) -> Unit,
+    onPreviewRequest: (ParentVideoRequestDto) -> Unit,
+    onApproveRequest: (ParentVideoRequestDto) -> Unit
 ) {
+    var selectedSection by remember { mutableIntStateOf(0) } // 0 = Active, 1 = Removed, 2 = Not Approved
     var searchQuery by remember { mutableStateOf("") }
     var sourceFilter by remember { mutableStateOf("ALL") } // ALL, INDIVIDUAL, CHANNEL, APPROVED_REQUEST
 
@@ -5349,6 +5455,24 @@ private fun ManageParentPicksView(
                 v.channelTitle.lowercase().contains(q) ||
                 v.category.lowercase().contains(q)
             matchesSource && matchesQuery
+        }
+    }
+    val filteredRemoved = remember(hiddenParentPicks, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        hiddenParentPicks.filter { v ->
+            q.isEmpty() ||
+                v.title.lowercase().contains(q) ||
+                v.channelTitle.lowercase().contains(q) ||
+                v.category.lowercase().contains(q)
+        }
+    }
+    val filteredRequests = remember(unapprovedRequests, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        unapprovedRequests.filter { r ->
+            q.isEmpty() ||
+                r.title.lowercase().contains(q) ||
+                r.channelTitle.lowercase().contains(q) ||
+                r.status.lowercase().contains(q)
         }
     }
 
@@ -5489,6 +5613,26 @@ private fun ManageParentPicksView(
                 }
             }
 
+            item(key = "pp_section_tabs") {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val tabs = listOf(
+                        0 to "Active (${parentPicks.size})",
+                        1 to "Removed (${hiddenParentPicks.size})",
+                        2 to "Not Approved (${unapprovedRequests.size})"
+                    )
+                    tabs.forEach { (idx, label) ->
+                        FilterChip(
+                            selected = selectedSection == idx,
+                            onClick = { selectedSection = idx },
+                            label = { Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                        )
+                    }
+                }
+            }
+
             item(key = "pp_filters") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -5499,28 +5643,207 @@ private fun ManageParentPicksView(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
                     )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val filters = listOf(
-                            "ALL" to "All (${parentPicks.size})",
-                            "INDIVIDUAL" to "Individual",
-                            "CHANNEL" to "Channel",
-                            "APPROVED_REQUEST" to "Approved Request"
-                        )
-                        filters.forEach { (key, label) ->
-                            FilterChip(
-                                selected = sourceFilter == key,
-                                onClick = { sourceFilter = key },
-                                label = { Text(label, fontSize = 12.sp) }
+                    if (selectedSection == 0) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val filters = listOf(
+                                "ALL" to "All (${parentPicks.size})",
+                                "INDIVIDUAL" to "Individual",
+                                "CHANNEL" to "Channel",
+                                "APPROVED_REQUEST" to "Approved Request"
                             )
+                            filters.forEach { (key, label) ->
+                                FilterChip(
+                                    selected = sourceFilter == key,
+                                    onClick = { sourceFilter = key },
+                                    label = { Text(label, fontSize = 12.sp) }
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            if (filteredVideos.isEmpty()) {
+            if (selectedSection == 1) {
+                item(key = "pp_removed_hint") {
+                    Text(
+                        text = "Approved videos removed from Parent Picks are not rejected. Tap Add Back anytime to return them to ${child.name}'s feed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (filteredRemoved.isEmpty()) {
+                    item(key = "pp_removed_empty") {
+                        Card(
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Text(
+                                text = if (hiddenParentPicks.isEmpty()) {
+                                    "No removed videos. Videos you remove from Parent Picks stay approved and appear here."
+                                } else {
+                                    "No removed videos match your search."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(20.dp)
+                            )
+                        }
+                    }
+                } else {
+                    items(filteredRemoved, key = { "pp_rem_${it.id}" }) { vid ->
+                        val sourceLabel = when (vid.parentPickSource) {
+                            "INDIVIDUAL" -> "Individually Added"
+                            "CHANNEL" -> "Subscribed Channel"
+                            "APPROVED_REQUEST" -> "Approved Request"
+                            else -> "Approved"
+                        }
+                        Card(
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (vid.thumbnailUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = vid.thumbnailUrl,
+                                        contentDescription = vid.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(width = 72.dp, height = 46.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = vid.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "Approved • $sourceLabel • ${vid.channelTitle}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = GreenSuccess,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    TextButton(
+                                        onClick = { onWatch(vid) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text("Watch", fontSize = 12.sp)
+                                    }
+                                    TextButton(
+                                        onClick = { onRestore(vid) },
+                                        enabled = !isBusy,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text("Add Back", color = GreenSuccess, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (selectedSection == 2) {
+                item(key = "pp_unapproved_hint") {
+                    Text(
+                        text = "Declined and pending video requests for ${child.name}. Preview and approve them anytime.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (filteredRequests.isEmpty()) {
+                    item(key = "pp_unapproved_empty") {
+                        Card(
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Text(
+                                text = if (unapprovedRequests.isEmpty()) {
+                                    "No rejected or pending videos right now."
+                                } else {
+                                    "No rejected or pending videos match your search."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(20.dp)
+                            )
+                        }
+                    }
+                } else {
+                    items(filteredRequests, key = { "pp_req_${it.id}" }) { req ->
+                        val statusColor = if (req.status.equals("REJECTED", ignoreCase = true)) PinkLight else YellowWarning
+                        Card(
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (req.thumbnailUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = req.thumbnailUrl,
+                                        contentDescription = req.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(width = 72.dp, height = 46.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = req.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${req.status} • ${req.channelTitle}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = statusColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    TextButton(
+                                        onClick = { onPreviewRequest(req) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text("Preview", fontSize = 12.sp)
+                                    }
+                                    TextButton(
+                                        onClick = { onApproveRequest(req) },
+                                        enabled = !isBusy,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text("Approve", color = GreenSuccess, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (filteredVideos.isEmpty()) {
                 item(key = "pp_empty") {
                     Card(
                         shape = RoundedCornerShape(14.dp),
