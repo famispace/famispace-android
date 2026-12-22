@@ -89,6 +89,28 @@ jobs:
             --notes "Automated build from \`${{ github.sha }}\` (run #${{ github.run_number }}). Release AAB: ${SIGN_NOTE}." \
             --latest
 
+      - name: Check Google Play credentials
+        id: play
+        env:
+          PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -n "$PLAY_JSON" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Note: PLAY_SERVICE_ACCOUNT_JSON secret not configured; skipping Google Play upload."
+          fi
+
+      - name: Upload Release AAB to Google Play (internal)
+        if: steps.signing.outputs.signed == 'true' && steps.play.outputs.configured == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.famispace.app
+          releaseFiles: app/build/outputs/bundle/release/app-release.aab
+          track: internal
+          status: completed
+
       - name: Capture build metadata
         id: meta
         env:
