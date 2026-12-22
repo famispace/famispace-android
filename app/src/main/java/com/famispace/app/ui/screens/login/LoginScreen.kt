@@ -3,6 +3,7 @@
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -55,7 +56,8 @@ fun LoginScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var authMode by remember { mutableStateOf(AuthMode.PARENT_LOGIN) }
+    // null = Stage 1 (choose Parent or Child), non-null = Stage 2 (login / register / pair)
+    var authMode by remember { mutableStateOf<AuthMode?>(null) }
 
     // Form fields
     var name by remember { mutableStateOf("") }
@@ -68,6 +70,12 @@ fun LoginScreen(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var successMessage by remember { mutableStateOf<String?>(null) }
+
+    BackHandler(enabled = authMode != null && !isLoading) {
+        authMode = null
+        errorMessage = null
+        successMessage = null
+    }
 
     LaunchedEffect(Unit) {
         repository.oauthCallbackFlow.collect { uri ->
@@ -92,7 +100,8 @@ fun LoginScreen(
     }
 
     // Dynamic color theme based on active auth mode
-    val isParent = authMode == AuthMode.PARENT_LOGIN || authMode == AuthMode.PARENT_REGISTER
+    val activeMode = authMode
+    val isParent = activeMode == AuthMode.PARENT_LOGIN || activeMode == AuthMode.PARENT_REGISTER
     val themeColor by animateColorAsState(
         targetValue = if (isParent) Color(0xFF4361EE) else PinkPrimary,
         label = "ThemeColor"
@@ -115,196 +124,353 @@ fun LoginScreen(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Mode Header Icon with badge
-            Box(contentAlignment = Alignment.BottomEnd) {
-                Box(
+            if (activeMode == null) {
+                // === STAGE 1: Choose Parent or Child ===
+                Image(
+                    painter = painterResource(id = R.drawable.ic_famispace_logo),
+                    contentDescription = "FamiSpace",
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(76.dp)
+                        .size(80.dp)
                         .clip(RoundedCornerShape(22.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = if (isParent) listOf(Color(0xFF4361EE), Color(0xFF3A0CA3))
-                                else listOf(PinkPrimary, Color(0xFFFF758C))
-                            )
-                        )
-                        .border(
-                            2.dp,
-                            if (isParent) Color(0xFF4361EE).copy(alpha = 0.5f) else PinkPrimary.copy(alpha = 0.5f),
-                            RoundedCornerShape(22.dp)
-                        ),
-                    contentAlignment = Alignment.Center
+                        .border(2.dp, PinkPrimary.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = "Welcome to FamiSpace",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = "Who is using this device?",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // Parent Role Card
+                Card(
+                    onClick = {
+                        authMode = AuthMode.PARENT_LOGIN
+                        errorMessage = null
+                        successMessage = null
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.5.dp, Color(0xFF4361EE).copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (isParent) {
-                        Icon(
-                            imageVector = Icons.Rounded.AdminPanelSettings,
-                            contentDescription = "Parent Security",
-                            tint = Color.White,
-                            modifier = Modifier.size(42.dp)
-                        )
-                    } else {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_famispace_logo),
-                            contentDescription = "FamiSpace Kids",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                        )
-                    }
-                }
-
-                // Small role pill badge
-                Box(
-                    modifier = Modifier
-                        .offset(x = 6.dp, y = 6.dp)
-                        .clip(CircleShape)
-                        .background(if (isParent) Color(0xFF3A0CA3) else Color(0xFFFF2E93))
-                        .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = if (isParent) "PARENT" else "KIDS",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Black,
-                        color = Color.White
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Text(
-                text = if (isParent) "FamiSpace Parent" else "Pair Kid Device",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = when (authMode) {
-                    AuthMode.PARENT_LOGIN -> "Sign in once as a parent, then tap \"Who's Watching?\" for any child"
-                    AuthMode.PARENT_REGISTER -> "Create your free parent account to set up child profiles"
-                    AuthMode.PAIR_DEVICE -> "Enter the 6-digit pairing code shown in Parent Mode"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Main Auth Selector Tabs (Parent vs Pair Kid Device)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(4.dp)
-            ) {
-                // Parent Mode Tab
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isParent) Color(0xFF4361EE) else Color.Transparent)
-                        .clickable {
-                            authMode = AuthMode.PARENT_LOGIN
-                            errorMessage = null
-                            successMessage = null
-                        }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "🛡️ Parent Sign In",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = if (isParent) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                // Pair Kid Device Tab
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (!isParent) PinkPrimary else Color.Transparent)
-                        .clickable {
-                            authMode = AuthMode.PAIR_DEVICE
-                            errorMessage = null
-                            successMessage = null
-                        }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "📱 Pair Kid Device",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = if (!isParent) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Card Container for Auth Form
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.5.dp, if (isParent) Color(0xFF4361EE).copy(alpha = 0.35f) else PinkPrimary.copy(alpha = 0.35f))
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp)
-                ) {
-                    // Informational guidance banner
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(themeContainerBg)
-                            .padding(12.dp)
+                            .padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.Top) {
+                        Box(
+                            modifier = Modifier
+                                .size(58.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(Color(0xFF4361EE), Color(0xFF3A0CA3))
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Icon(
-                                imageVector = when (authMode) {
-                                    AuthMode.PAIR_DEVICE -> Icons.Rounded.PhonelinkSetup
-                                    AuthMode.PARENT_LOGIN -> Icons.Rounded.VerifiedUser
-                                    AuthMode.PARENT_REGISTER -> Icons.Rounded.PersonAdd
-                                },
-                                contentDescription = null,
-                                tint = themeColor,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .padding(top = 1.dp)
+                                imageVector = Icons.Rounded.AdminPanelSettings,
+                                contentDescription = "Parent",
+                                tint = Color.White,
+                                modifier = Modifier.size(32.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = when (authMode) {
-                                    AuthMode.PAIR_DEVICE ->
-                                        "On your parent's phone, open Parent Mode → My Kids → Pair Device to generate a 6-digit code."
-                                    AuthMode.PARENT_LOGIN ->
-                                        "Sign in as a parent to manage profiles, screen time, and approve YouTube requests — or hand this device straight to a child."
-                                    AuthMode.PARENT_REGISTER ->
-                                        "New to FamiSpace? Create your parent account below to add passwordless child profiles in seconds."
-                                },
+                                text = "I'm a Parent",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = "Sign in or create an account to manage kids, screen time & approved videos",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = themeColor,
-                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 lineHeight = 16.sp
                             )
                         }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = Color(0xFF4361EE)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Child Role Card
+                Card(
+                    onClick = {
+                        authMode = AuthMode.PAIR_DEVICE
+                        errorMessage = null
+                        successMessage = null
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.5.dp, PinkPrimary.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(58.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(PinkPrimary, Color(0xFFFF758C))
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ChildCare,
+                                contentDescription = "Child",
+                                tint = Color.White,
+                                modifier = Modifier.size(32.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Child Device",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = "Pair this device with a 6-digit code from your parent's app",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = 16.sp
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = PinkPrimary
+                        )
+                    }
+                }
+
+                if (isLoading) {
+                    Spacer(modifier = Modifier.height(20.dp))
+                    CircularProgressIndicator(color = PinkPrimary)
+                }
+
+                if (errorMessage != null) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.errorContainer)
+                            .padding(10.dp)
+                    ) {
+                        Text(
+                            text = errorMessage!!,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            } else {
+                // === STAGE 2: Login / Register / Pair Kid Device ===
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = {
+                            if (!isLoading) {
+                                authMode = null
+                                errorMessage = null
+                                successMessage = null
+                            }
+                        },
+                        enabled = !isLoading
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = themeColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Change role",
+                            fontWeight = FontWeight.Bold,
+                            color = themeColor
+                        )
+                    }
+                }
+
+                // Mode Header Icon with badge
+                Box(contentAlignment = Alignment.BottomEnd) {
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    colors = if (isParent) listOf(Color(0xFF4361EE), Color(0xFF3A0CA3))
+                                    else listOf(PinkPrimary, Color(0xFFFF758C))
+                                )
+                            )
+                            .border(
+                                2.dp,
+                                if (isParent) Color(0xFF4361EE).copy(alpha = 0.5f) else PinkPrimary.copy(alpha = 0.5f),
+                                RoundedCornerShape(22.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isParent) {
+                            Icon(
+                                imageVector = Icons.Rounded.AdminPanelSettings,
+                                contentDescription = "Parent Security",
+                                tint = Color.White,
+                                modifier = Modifier.size(40.dp)
+                            )
+                        } else {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_famispace_logo),
+                                contentDescription = "FamiSpace Kids",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                            )
+                        }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    // Small role pill badge
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 6.dp, y = 6.dp)
+                            .clip(CircleShape)
+                            .background(if (isParent) Color(0xFF3A0CA3) else Color(0xFFFF2E93))
+                            .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = if (isParent) "PARENT" else "KIDS",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White
+                        )
+                    }
+                }
 
-                    if (authMode == AuthMode.PAIR_DEVICE) {
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = when (activeMode) {
+                        AuthMode.PARENT_LOGIN -> "Parent Sign In"
+                        AuthMode.PARENT_REGISTER -> "Create Parent Account"
+                        AuthMode.PAIR_DEVICE -> "Pair Kid Device"
+                    },
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = when (activeMode) {
+                        AuthMode.PARENT_LOGIN -> "Sign in once as a parent, then tap \"Who's Watching?\" for any child"
+                        AuthMode.PARENT_REGISTER -> "Create your free parent account to set up child profiles"
+                        AuthMode.PAIR_DEVICE -> "Enter the 6-digit pairing code shown in Parent Mode"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Card Container for Auth Form
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.5.dp, if (isParent) Color(0xFF4361EE).copy(alpha = 0.35f) else PinkPrimary.copy(alpha = 0.35f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp)
+                    ) {
+                        // Informational guidance banner
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(themeContainerBg)
+                                .padding(12.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.Top) {
+                                Icon(
+                                    imageVector = when (activeMode) {
+                                        AuthMode.PAIR_DEVICE -> Icons.Rounded.PhonelinkSetup
+                                        AuthMode.PARENT_LOGIN -> Icons.Rounded.VerifiedUser
+                                        AuthMode.PARENT_REGISTER -> Icons.Rounded.PersonAdd
+                                    },
+                                    contentDescription = null,
+                                    tint = themeColor,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .padding(top = 1.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = when (activeMode) {
+                                        AuthMode.PAIR_DEVICE ->
+                                            "On your parent's phone, open Parent Mode → My Kids → Pair Device to generate a 6-digit code."
+                                        AuthMode.PARENT_LOGIN ->
+                                            "Sign in as a parent to manage profiles, screen time, and approve YouTube requests — or hand this device straight to a child."
+                                        AuthMode.PARENT_REGISTER ->
+                                            "New to FamiSpace? Create your parent account below to add passwordless child profiles in seconds."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = themeColor,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        if (activeMode == AuthMode.PAIR_DEVICE) {
                         OutlinedTextField(
                             value = pairCode,
                             onValueChange = { raw ->
@@ -474,7 +640,7 @@ fun LoginScreen(
                             successMessage = null
 
                             scope.launch {
-                                when (authMode) {
+                                when (activeMode) {
                                     AuthMode.PAIR_DEVICE -> {
                                         val result = repository.pairChildDevice(pairCode)
                                         isLoading = false
@@ -520,7 +686,7 @@ fun LoginScreen(
                             )
                         } else {
                             Text(
-                                text = when (authMode) {
+                                text = when (activeMode) {
                                     AuthMode.PAIR_DEVICE -> "Link Kid Device ▶"
                                     AuthMode.PARENT_LOGIN -> "Sign In as Parent 🛡️"
                                     AuthMode.PARENT_REGISTER -> "Create Parent Account ✨"
@@ -614,6 +780,7 @@ fun LoginScreen(
                         }
                     }
                 }
+            }
             }
 
             Spacer(modifier = Modifier.height(20.dp))
