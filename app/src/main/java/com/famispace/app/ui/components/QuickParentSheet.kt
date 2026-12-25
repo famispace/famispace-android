@@ -25,7 +25,6 @@ import kotlinx.coroutines.launch
 fun QuickParentSheet(
     repository: FamiSpaceRepository,
     onDismiss: () -> Unit,
-    onSwitchProfile: () -> Unit,
     onEnterParentDashboard: () -> Unit,
     onOpenDeviceSettings: () -> Unit,
     onLoggedOut: () -> Unit
@@ -188,20 +187,6 @@ fun QuickParentSheet(
             HorizontalDivider()
 
             if (canSwitchHousehold) {
-                Button(
-                    onClick = {
-                        onDismiss()
-                        onSwitchProfile()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.People, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Switch Child Profile (\"Who's Watching?\")", fontWeight = FontWeight.Bold)
-                }
-
                 OutlinedButton(
                     onClick = {
                         onDismiss()

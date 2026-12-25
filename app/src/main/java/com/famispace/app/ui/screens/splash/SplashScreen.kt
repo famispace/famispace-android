@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.famispace.app.BuildConfig
 import com.famispace.app.R
+import com.famispace.app.ui.components.famiSpaceBackground
 import com.famispace.app.ui.theme.PinkPrimary
 import kotlinx.coroutines.delay
 
@@ -51,7 +52,7 @@ fun SplashScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .famiSpaceBackground()
             .padding(horizontal = 24.dp, vertical = 32.dp)
     ) {
         Column(

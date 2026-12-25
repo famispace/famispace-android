@@ -43,6 +43,8 @@ import com.famispace.app.data.model.Category
 import com.famispace.app.data.model.HomeShelfVideoDto
 import com.famispace.app.data.model.Video
 import com.famispace.app.data.model.calmDailyHash
+import com.famispace.app.ui.components.LocalIsDarkTheme
+import com.famispace.app.ui.components.famiSpaceBackground
 import com.famispace.app.data.model.isWatchedIn
 import com.famispace.app.data.model.matchesCategory
 import com.famispace.app.data.model.resolvedCategories
@@ -164,6 +166,7 @@ fun HomeScreen(
     }
 
     Scaffold(
+        containerColor = if (LocalIsDarkTheme.current) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             FamiSpaceTopBar(
                 remainingMinutes = state.remainingMinutes,
@@ -181,7 +184,7 @@ fun HomeScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .famiSpaceBackground()
                 .padding(paddingValues)
                 .nestedScroll(pullRefreshState.nestedScrollConnection)
         ) {

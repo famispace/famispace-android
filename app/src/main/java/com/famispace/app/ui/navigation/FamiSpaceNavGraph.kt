@@ -13,7 +13,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.famispace.app.ui.components.LocalIsDarkTheme
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -159,6 +161,7 @@ fun FamiSpaceNavGraph(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
+            containerColor = if (LocalIsDarkTheme.current) Color.Transparent else androidx.compose.material3.MaterialTheme.colorScheme.background,
             contentWindowInsets = if (isActiveFullscreen) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
             bottomBar = if (showBottomBar) {
                 {
@@ -558,9 +561,6 @@ fun FamiSpaceNavGraph(
             QuickParentSheet(
                 repository = repository,
                 onDismiss = { showQuickParentSheet = false },
-                onSwitchProfile = {
-                    navController.navigate(Screen.ProfilePicker.route)
-                },
                 onEnterParentDashboard = {
                     parentActiveSection = 0
                     navController.navigate(Screen.ParentDashboard.route) {

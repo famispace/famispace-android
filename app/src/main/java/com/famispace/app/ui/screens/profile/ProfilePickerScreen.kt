@@ -32,6 +32,7 @@ import com.famispace.app.ui.components.ParentalGateDialog
 import com.famispace.app.ui.theme.BlueSecondary
 import com.famispace.app.ui.theme.CyanAccent
 import com.famispace.app.ui.theme.MintSuccess
+import com.famispace.app.ui.components.famiSpaceBackground
 import com.famispace.app.ui.theme.PinkPrimary
 import com.famispace.app.ui.theme.YellowWarning
 import kotlinx.coroutines.launch
@@ -70,7 +71,7 @@ fun ProfilePickerScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .famiSpaceBackground()
             .padding(horizontal = 20.dp, vertical = 24.dp)
     ) {
         Column(

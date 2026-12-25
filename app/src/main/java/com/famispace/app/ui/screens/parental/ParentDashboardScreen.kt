@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import com.famispace.app.ui.components.PlaylistThumbnailCarousel
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -66,9 +67,11 @@ import com.famispace.app.data.model.displaySubtitle
 import com.famispace.app.data.repository.FamiSpaceRepository
 import com.famispace.app.ui.components.ChildAvatarImage
 import com.famispace.app.ui.components.FamilyLinkTipsCard
+import com.famispace.app.ui.components.LocalIsDarkTheme
 import com.famispace.app.ui.components.ShareYouTubeApproveSheet
 import com.famispace.app.ui.components.YouTubeIFramePlayer
 import com.famispace.app.ui.components.childDefaultAvatar
+import com.famispace.app.ui.components.famiSpaceBackground
 import com.famispace.app.ui.theme.BlueSecondary
 import com.famispace.app.ui.theme.GreenSuccess
 import com.famispace.app.ui.theme.PinkLight
@@ -348,6 +351,7 @@ fun ParentDashboardScreen(
     }
 
     Scaffold(
+        containerColor = if (LocalIsDarkTheme.current) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -416,7 +420,7 @@ fun ParentDashboardScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .famiSpaceBackground()
                 .padding(paddingValues)
                 .nestedScroll(pullRefreshState.nestedScrollConnection)
         ) {
@@ -1748,7 +1752,7 @@ private fun ChildReadyToWatchView(
     BackHandler(enabled = !isSwitching) { onOpenDashboard() }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = if (LocalIsDarkTheme.current) Color.Transparent else MaterialTheme.colorScheme.background
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -2026,6 +2030,7 @@ private fun AddChildAccountView(
     BackHandler(enabled = !isSaving) { onBack() }
 
     Scaffold(
+        containerColor = if (LocalIsDarkTheme.current) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -2685,6 +2690,7 @@ private fun EditChildControlsView(
     BackHandler(enabled = !isSaving) { onBack() }
 
     Scaffold(
+        containerColor = if (LocalIsDarkTheme.current) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -3083,6 +3089,7 @@ private fun ChildActivityHistoryView(
     }
 
     Scaffold(
+        containerColor = if (LocalIsDarkTheme.current) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -3878,6 +3885,7 @@ private fun CurateChildVideosView(
     BackHandler(enabled = !isBusy) { onBack() }
 
     Scaffold(
+        containerColor = if (LocalIsDarkTheme.current) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             Column {
                 TopAppBar(
@@ -4345,7 +4353,8 @@ private fun CurateChildVideosView(
                 val isSelected = curatedPlaylistSet.contains(pl.id)
                 val count = if (pl.videoCount > 0) pl.videoCount else pl.videoIds.size
                 val previewTitles = pl.previewVideos.take(3).joinToString(" · ") { it.title }
-                val coverUrl = pl.thumbnailUrl.ifBlank { pl.previewVideos.firstOrNull()?.thumbnailUrl.orEmpty() }
+                val previewThumbUrls = pl.previewVideos.map { it.thumbnailUrl }.filter { it.isNotBlank() }.distinct()
+                val hasAnyCover = pl.thumbnailUrl.isNotBlank() || previewThumbUrls.isNotEmpty()
                 Card(
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(
@@ -4359,11 +4368,11 @@ private fun CurateChildVideosView(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (coverUrl.isNotBlank()) {
-                                AsyncImage(
-                                    model = coverUrl,
+                            if (hasAnyCover) {
+                                PlaylistThumbnailCarousel(
+                                    coverUrl = pl.thumbnailUrl,
+                                    videoThumbnailUrls = previewThumbUrls,
                                     contentDescription = pl.title,
-                                    contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .size(width = 64.dp, height = 48.dp)
                                         .clip(RoundedCornerShape(10.dp))
@@ -5479,6 +5488,7 @@ private fun ManageParentPicksView(
     BackHandler(enabled = !isBusy) { onBack() }
 
     Scaffold(
+        containerColor = if (LocalIsDarkTheme.current) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             Column {
                 TopAppBar(

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.famispace.app.R
 import com.famispace.app.data.repository.FamiSpaceRepository
+import com.famispace.app.ui.components.famiSpaceBackground
 import com.famispace.app.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -114,7 +115,7 @@ fun LoginScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .famiSpaceBackground()
             .padding(horizontal = 20.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center
     ) {

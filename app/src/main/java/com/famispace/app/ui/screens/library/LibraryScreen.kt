@@ -33,6 +33,7 @@ import com.famispace.app.data.model.KidPlaylistItem
 import com.famispace.app.data.model.SourceType
 import com.famispace.app.data.model.Video
 import com.famispace.app.data.repository.FamiSpaceRepository
+import com.famispace.app.ui.components.PlaylistThumbnailCarousel
 import com.famispace.app.ui.components.VideoCard
 import com.famispace.app.ui.theme.BlueSecondary
 import com.famispace.app.ui.theme.PinkPrimary
@@ -478,30 +479,20 @@ private fun KidPlaylistCard(
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Thumbnail or Icon Box
-            val firstItem = playlist.items.firstOrNull()
+            // Thumbnail carousel (falls back to video thumbnails inside playlist)
+            val thumbUrls = playlist.items.map { it.thumbnailUrl }.filter { it.isNotBlank() }.distinct()
             Box(
                 modifier = Modifier
                     .size(width = 100.dp, height = 64.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF202636)),
+                    .clip(RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                if (firstItem != null && firstItem.thumbnailUrl.isNotBlank()) {
-                    AsyncImage(
-                        model = firstItem.thumbnailUrl,
-                        contentDescription = playlist.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.PlaylistPlay,
-                        contentDescription = null,
-                        tint = PinkPrimary,
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
+                PlaylistThumbnailCarousel(
+                    coverUrl = "",
+                    videoThumbnailUrls = thumbUrls,
+                    contentDescription = playlist.title,
+                    modifier = Modifier.fillMaxSize()
+                )
 
                 // Video count overlay badge
                 Box(
