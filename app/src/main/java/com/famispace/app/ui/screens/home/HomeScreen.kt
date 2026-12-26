@@ -166,7 +166,7 @@ fun HomeScreen(
     }
 
     Scaffold(
-        containerColor = if (LocalIsDarkTheme.current) Color.Transparent else MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             FamiSpaceTopBar(
                 remainingMinutes = state.remainingMinutes,

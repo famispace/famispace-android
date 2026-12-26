@@ -161,7 +161,7 @@ fun FamiSpaceNavGraph(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
-            containerColor = if (LocalIsDarkTheme.current) Color.Transparent else androidx.compose.material3.MaterialTheme.colorScheme.background,
+            containerColor = Color.Transparent,
             contentWindowInsets = if (isActiveFullscreen) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
             bottomBar = if (showBottomBar) {
                 {

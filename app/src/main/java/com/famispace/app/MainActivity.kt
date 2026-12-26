@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.rememberNavController
 import com.famispace.app.ui.components.StarryNightBackground
+import com.famispace.app.ui.components.SunnySkyBackground
 import com.famispace.app.ui.navigation.FamiSpaceNavGraph
 import com.famispace.app.ui.screens.splash.SplashScreen
 import com.famispace.app.ui.theme.FamiSpaceTheme
@@ -43,6 +44,8 @@ class MainActivity : ComponentActivity() {
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (darkTheme) {
                         StarryNightBackground(modifier = Modifier.fillMaxSize())
+                    } else {
+                        SunnySkyBackground(modifier = Modifier.fillMaxSize())
                     }
                     val navController = rememberNavController()
                     FamiSpaceNavGraph(

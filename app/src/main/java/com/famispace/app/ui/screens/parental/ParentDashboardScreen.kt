@@ -362,7 +362,7 @@ fun ParentDashboardScreen(
     }
 
     Scaffold(
-        containerColor = if (LocalIsDarkTheme.current) Color.Transparent else MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = {
@@ -2215,7 +2215,7 @@ private fun AddChildAccountView(
     BackHandler(enabled = !isSaving) { onBack() }
 
     Scaffold(
-        containerColor = if (LocalIsDarkTheme.current) Color.Transparent else MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = {
@@ -2875,7 +2875,7 @@ private fun EditChildControlsView(
     BackHandler(enabled = !isSaving) { onBack() }
 
     Scaffold(
-        containerColor = if (LocalIsDarkTheme.current) Color.Transparent else MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = {
@@ -3274,7 +3274,7 @@ private fun ChildActivityHistoryView(
     }
 
     Scaffold(
-        containerColor = if (LocalIsDarkTheme.current) Color.Transparent else MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = {
@@ -4070,7 +4070,7 @@ private fun CurateChildVideosView(
     BackHandler(enabled = !isBusy) { onBack() }
 
     Scaffold(
-        containerColor = if (LocalIsDarkTheme.current) Color.Transparent else MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             Column {
                 TopAppBar(
@@ -5673,7 +5673,7 @@ private fun ManageParentPicksView(
     BackHandler(enabled = !isBusy) { onBack() }
 
     Scaffold(
-        containerColor = if (LocalIsDarkTheme.current) Color.Transparent else MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             Column {
                 TopAppBar(

@@ -3,7 +3,6 @@ package com.famispace.app.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
@@ -11,6 +10,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.random.Random
 
 val LocalIsDarkTheme = compositionLocalOf { false }
@@ -105,10 +108,79 @@ fun StarryNightBackground(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Modifier.famiSpaceBackground(): Modifier {
-    return if (LocalIsDarkTheme.current) {
-        this.background(Color.Transparent)
-    } else {
-        this.background(MaterialTheme.colorScheme.background)
+fun SunnySkyBackground(modifier: Modifier = Modifier) {
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFFFFFBF0),
+                        Color(0xFFF8FAFC),
+                        Color(0xFFF1F6FD)
+                    )
+                )
+            )
+    ) {
+        val sunCenter = Offset(x = -size.minDimension * 0.04f, y = -size.minDimension * 0.04f)
+        val sunRadius = size.minDimension * 0.22f
+
+        // Soft ambient warmth radiating from the top-left corner
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0x4DFFDF73),
+                    Color(0x1FFFD166),
+                    Color.Transparent
+                ),
+                center = sunCenter,
+                radius = sunRadius * 2.8f
+            ),
+            radius = sunRadius * 2.8f,
+            center = sunCenter
+        )
+
+        // Gentle sun rays peeking out into the top-left quadrant
+        val rayCount = 9
+        val rayStroke = (6f * density).coerceAtLeast(4f)
+        for (i in 0 until rayCount) {
+            val angleDeg = 5f + (i * 80f / (rayCount - 1))
+            val angleRad = angleDeg * (PI / 180.0)
+            val startDist = sunRadius * 1.15f
+            val endDist = sunRadius * if (i % 2 == 0) 1.62f else 1.44f
+            drawLine(
+                color = Color(0x55FFB703),
+                start = Offset(
+                    x = sunCenter.x + (cos(angleRad) * startDist).toFloat(),
+                    y = sunCenter.y + (sin(angleRad) * startDist).toFloat()
+                ),
+                end = Offset(
+                    x = sunCenter.x + (cos(angleRad) * endDist).toFloat(),
+                    y = sunCenter.y + (sin(angleRad) * endDist).toFloat()
+                ),
+                strokeWidth = rayStroke,
+                cap = StrokeCap.Round
+            )
+        }
+
+        // Warm golden sun disc peeking from the corner
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0xFFFFE58C),
+                    Color(0xFFFFD166),
+                    Color(0xFFFFB703)
+                ),
+                center = Offset(sunCenter.x + sunRadius * 0.35f, sunCenter.y + sunRadius * 0.35f),
+                radius = sunRadius * 1.1f
+            ),
+            radius = sunRadius,
+            center = sunCenter
+        )
     }
+}
+
+@Composable
+fun Modifier.famiSpaceBackground(): Modifier {
+    return this.background(Color.Transparent)
 }
