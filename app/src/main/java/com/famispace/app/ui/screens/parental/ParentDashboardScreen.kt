@@ -104,6 +104,7 @@ fun ParentDashboardScreen(
     var children by remember { mutableStateOf<List<ParentChildDto>>(emptyList()) }
     var videoRequests by remember { mutableStateOf<List<ParentVideoRequestDto>>(emptyList()) }
     var globalControls by remember { mutableStateOf(GlobalParentalControlsDto()) }
+    var childForInsights by remember { mutableStateOf<ParentChildDto?>(null) }
     var weeklyInsights by remember { mutableStateOf<WeeklyInsightsDataDto?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -252,6 +253,16 @@ fun ParentDashboardScreen(
             )
         }
         return
+    }
+
+    childForInsights?.let { targetChild ->
+        val childInsight = weeklyInsights?.children?.firstOrNull { it.childId == targetChild.id }
+        ChildInsightsDialog(
+            child = targetChild,
+            insight = childInsight,
+            allowFullInsights = weeklyInsights?.allowWeeklyInsights == true,
+            onDismiss = { childForInsights = null }
+        )
     }
 
     if (childForCuration != null) {
@@ -515,6 +526,7 @@ fun ParentDashboardScreen(
                                     }
                             }
                         },
+                        onViewInsights = { childForInsights = it },
                         onViewHistory = { childForActivityHistory = it },
                         onCurateVideos = { childForCuration = it },
                         onEditOverrides = { childToEdit = it },
@@ -1110,6 +1122,7 @@ private fun MyKidsTab(
     onAddChild: () -> Unit,
     onWatchAsChild: (ParentChildDto) -> Unit,
     onPairDevice: (ParentChildDto) -> Unit,
+    onViewInsights: (ParentChildDto) -> Unit,
     onViewHistory: (ParentChildDto) -> Unit,
     onCurateVideos: (ParentChildDto) -> Unit,
     onEditOverrides: (ParentChildDto) -> Unit,
@@ -1162,11 +1175,6 @@ private fun MyKidsTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        weeklyInsights?.let { insights ->
-            item(key = "weekly_insights_summary") {
-                WeeklyInsightsCard(insights = insights)
-            }
-        }
         items(children, key = { it.id }) { child ->
             val ageText = when (child.ageRating.uppercase()) {
                 "TODDLER" -> "Toddlers (1.5–3)"
@@ -1221,21 +1229,28 @@ private fun MyKidsTab(
                                 color = BlueSecondary
                             )
                         }
-                        IconButton(onClick = { onViewHistory(child) }) {
+                        IconButton(onClick = { onViewInsights(child) }, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                imageVector = Icons.Default.Insights,
+                                contentDescription = "Weekly Insights",
+                                tint = BlueSecondary
+                            )
+                        }
+                        IconButton(onClick = { onViewHistory(child) }, modifier = Modifier.size(36.dp)) {
                             Icon(
                                 imageVector = Icons.Default.History,
                                 contentDescription = "Activity & Search History",
                                 tint = GreenSuccess
                             )
                         }
-                        IconButton(onClick = { onEditOverrides(child) }) {
+                        IconButton(onClick = { onEditOverrides(child) }, modifier = Modifier.size(36.dp)) {
                             Icon(
                                 imageVector = Icons.Default.Tune,
                                 contentDescription = "Kid Controls",
                                 tint = BlueSecondary
                             )
                         }
-                        IconButton(onClick = { onDeleteChild(child) }) {
+                        IconButton(onClick = { onDeleteChild(child) }, modifier = Modifier.size(36.dp)) {
                             Icon(
                                 imageVector = Icons.Default.DeleteOutline,
                                 contentDescription = "Remove child",
@@ -1288,58 +1303,228 @@ private fun MyKidsTab(
     }
 }
 
+private fun formatInsightTag(raw: String): String {
+    val clean = raw.substringAfter(":").replace("-", " ").replace("_", " ").trim()
+    return clean.split(" ")
+        .filter { it.isNotBlank() }
+        .joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
+        .ifBlank { raw }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WeeklyInsightsCard(insights: WeeklyInsightsDataDto) {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = BlueSecondary.copy(alpha = 0.08f))
-    ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun ChildInsightsDialog(
+    child: ParentChildDto,
+    insight: com.famispace.app.data.model.WeeklyChildInsightDto?,
+    allowFullInsights: Boolean,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Default.Insights, contentDescription = null, tint = BlueSecondary, modifier = Modifier.size(18.dp))
-                    Text("This Week's Family Insights", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                }
+                Icon(Icons.Default.Insights, contentDescription = null, tint = BlueSecondary)
                 Text(
-                    text = "${insights.summary.totalVideosWatched7d} watched",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = BlueSecondary
+                    text = "${child.name}'s Insights (7d)",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
                 )
             }
-            if (insights.children.isEmpty() || insights.summary.totalVideosWatched7d == 0) {
-                Text(
-                    text = "Topic preferences and approved video counts from the past 7 days will appear here once your kids watch.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                insights.children.forEach { childStat ->
-                    val topicsSummary = if (childStat.topTopics.isEmpty()) {
-                        "No watch activity yet"
-                    } else {
-                        childStat.topTopics.joinToString(" • ") { "${it.topic} (${it.percent}%)" }
-                    }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (insight == null || (insight.videosWatched7d == 0 && insight.searches7d == 0)) {
                     Text(
-                        text = "${childStat.childName} (${childStat.videosWatched7d} vids): $topicsSummary",
+                        text = "No watch activity in the past 7 days yet. Topics, channels, and tags/keywords ${child.name} watches will appear here.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            color = BlueSecondary.copy(alpha = 0.1f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = insight.videosWatched7d.toString(),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = BlueSecondary
+                                )
+                                Text("Watched", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Surface(
+                            color = GreenSuccess.copy(alpha = 0.1f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = insight.approvedRequests7d.toString(),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = GreenSuccess
+                                )
+                                Text("Approved", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Surface(
+                            color = PinkPrimary.copy(alpha = 0.1f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = insight.searches7d.toString(),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = PinkPrimary
+                                )
+                                Text("Searches", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+
+                    if (insight.topTopics.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Top Topics", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            insight.topTopics.forEach { topic ->
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(topic.topic, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                        Text("${topic.count} vids • ${topic.percent}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { (topic.percent / 100f).coerceIn(0f, 1f) },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(99.dp)),
+                                        color = BlueSecondary,
+                                        trackColor = BlueSecondary.copy(alpha = 0.14f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (insight.topTags.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Tags & Keywords Watched", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                insight.topTags.forEach { t ->
+                                    Surface(
+                                        color = PinkPrimary.copy(alpha = 0.12f),
+                                        shape = RoundedCornerShape(99.dp)
+                                    ) {
+                                        Text(
+                                            text = "${formatInsightTag(t.tag)} (${t.count})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = PinkPrimary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (insight.topKeywords.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Search Keywords", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                insight.topKeywords.forEach { kw ->
+                                    Surface(
+                                        color = BlueSecondary.copy(alpha = 0.12f),
+                                        shape = RoundedCornerShape(99.dp)
+                                    ) {
+                                        Text(
+                                            text = "${kw.keyword} (${kw.count})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = BlueSecondary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (insight.topChannels.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Top Channels", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            insight.topChannels.forEach { ch ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = ch.channelTitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = "${ch.count} vids",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (!allowFullInsights) {
+                        Text(
+                            text = "Showing top summary (Free). Family Pass unlocks full topic, channel, and tag breakdowns.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PinkPrimary
+                        )
+                    }
                 }
-                if (!insights.allowWeeklyInsights) {
-                    Text(
-                        text = "Showing top topic per child (Free). Family Pass unlocks full topic & channel breakdowns.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PinkPrimary
-                    )
-                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", fontWeight = FontWeight.Bold)
             }
         }
-    }
+    )
 }
 
 @Composable

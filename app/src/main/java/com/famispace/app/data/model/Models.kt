@@ -580,6 +580,17 @@ data class WeeklyChannelStatDto(
     @SerializedName("count") val count: Int = 0
 )
 
+data class WeeklyTagStatDto(
+    @SerializedName("tag") val tag: String = "",
+    @SerializedName("count") val count: Int = 0,
+    @SerializedName("percent") val percent: Int = 0
+)
+
+data class WeeklyKeywordStatDto(
+    @SerializedName("keyword") val keyword: String = "",
+    @SerializedName("count") val count: Int = 0
+)
+
 data class WeeklyChildInsightDto(
     @SerializedName("childId") val childId: String = "",
     @SerializedName("childName") val childName: String = "",
@@ -588,7 +599,9 @@ data class WeeklyChildInsightDto(
     @SerializedName("approvedRequests7d") val approvedRequests7d: Int = 0,
     @SerializedName("searches7d") val searches7d: Int = 0,
     @SerializedName("topTopics") val topTopics: List<WeeklyTopicStatDto> = emptyList(),
-    @SerializedName("topChannels") val topChannels: List<WeeklyChannelStatDto> = emptyList()
+    @SerializedName("topChannels") val topChannels: List<WeeklyChannelStatDto> = emptyList(),
+    @SerializedName("topTags") val topTags: List<WeeklyTagStatDto> = emptyList(),
+    @SerializedName("topKeywords") val topKeywords: List<WeeklyKeywordStatDto> = emptyList()
 )
 
 data class WeeklySummaryDto(
