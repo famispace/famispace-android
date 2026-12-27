@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import com.famispace.app.ui.components.AgeGroupFeatureCard
 import com.famispace.app.ui.components.PlaylistThumbnailCarousel
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
@@ -2371,6 +2372,10 @@ private fun AddChildAccountView(
                         }
                     }
                 }
+                AgeGroupFeatureCard(
+                    ageRating = ageRating,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
             }
 
             // Q3: Language & optional Faith filter
@@ -2966,6 +2971,7 @@ private fun EditChildControlsView(
                     )
                 }
             }
+            AgeGroupFeatureCard(ageRating = ageRating)
 
             Text("Gender (Optional)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             Row(
