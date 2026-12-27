@@ -39,6 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import com.famispace.app.ui.components.AgeGroupFeatureCard
+import com.famispace.app.ui.components.CULTURE_OPTIONS_WITH_FLAGS
+import com.famispace.app.ui.components.LANGUAGE_OPTIONS_WITH_FLAGS
 import com.famispace.app.ui.components.PlaylistThumbnailCarousel
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
@@ -1623,30 +1625,32 @@ private fun ControlsTab(
                     Switch(checked = ytRequireApproval, onCheckedChange = { ytRequireApproval = it })
                 }
                 Text("Family Language", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                Row(
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("all" to "All", "en" to "English", "id" to "Indonesia", "bilingual" to "Bilingual").forEach { (code, label) ->
+                    LANGUAGE_OPTIONS_WITH_FLAGS.forEach { (code, label) ->
                         FilterChip(
                             selected = contentLanguage == code,
                             onClick = { contentLanguage = code },
-                            label = { Text(label, fontSize = 11.sp) },
-                            modifier = Modifier.weight(1f)
+                            label = { Text(label, fontSize = 11.sp, maxLines = 1) }
                         )
                     }
                 }
                 Text("Culture Focus", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                Row(
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("GLOBAL" to "Global Mix", "ID" to "Indonesia-First").forEach { (code, label) ->
+                    CULTURE_OPTIONS_WITH_FLAGS.forEach { (code, label) ->
                         FilterChip(
                             selected = cultureMode == code,
                             onClick = { cultureMode = code },
-                            label = { Text(label, fontSize = 11.sp) },
-                            modifier = Modifier.weight(1f)
+                            label = { Text(label, fontSize = 11.sp, maxLines = 1) }
                         )
                     }
                 }
@@ -2126,12 +2130,7 @@ private fun AddChildAccountView(
         )
     }
 
-    val languageOptions = listOf(
-        "all" to "All",
-        "en" to "English",
-        "id" to "Bahasa ID",
-        "bilingual" to "Bilingual"
-    )
+    val languageOptions = LANGUAGE_OPTIONS_WITH_FLAGS
 
     val religionOptions = listOf(
         "NONE" to "None (Secular)",
@@ -2282,8 +2281,8 @@ private fun AddChildAccountView(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     listOf(
-                        Triple("TODDLER", "Toddler TV", "Ages 1.5–3 • Calm dial, no skipping & Nap Cooldown"),
-                        Triple("YOUNG_KIDS", "Young Kids", "Ages 4–6 • Visual topics, stories & calm picks")
+                        Triple("TODDLER", "Tier 1: Toddler TV", "1.5–3 yo • Calm dial, no skipping & Nap Cooldown"),
+                        Triple("YOUNG_KIDS", "Tier 2: Young Kids", "4–6 yo • Visual topics, stories & calm picks")
                     ).forEach { (code, title, subtitle) ->
                         val selected = ageRating == code
                         Surface(
@@ -2357,7 +2356,7 @@ private fun AddChildAccountView(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf("OLDER_KIDS" to "Older Kids (7+)", "ALL" to "All Ages").forEach { (code, label) ->
+                        listOf("OLDER_KIDS" to "Tier 3: Older Kids (7+ yo)", "ALL" to "All Ages").forEach { (code, label) ->
                             FilterChip(
                                 selected = ageRating == code,
                                 onClick = {
@@ -2385,9 +2384,11 @@ private fun AddChildAccountView(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
-                Row(
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     languageOptions.forEach { (code, label) ->
                         FilterChip(
@@ -2400,8 +2401,7 @@ private fun AddChildAccountView(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                            },
-                            modifier = Modifier.weight(1f)
+                            }
                         )
                     }
                 }
@@ -2634,8 +2634,7 @@ private fun AddChildAccountView(
                                 listOf(
                                     null to "Not set",
                                     "BOY" to "Boy",
-                                    "GIRL" to "Girl",
-                                    "OTHER" to "Other"
+                                    "GIRL" to "Girl"
                                 ).forEach { (code, label) ->
                                     FilterChip(
                                         selected = gender == code,
@@ -2958,16 +2957,22 @@ private fun EditChildControlsView(
             }
 
             Text("Age Rating Tier", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            Row(
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                listOf("TODDLER" to "T1: 1.5-3", "YOUNG_KIDS" to "T2: 4-6", "OLDER_KIDS" to "T3: 7+", "ALL" to "All").forEach { (code, label) ->
+                listOf(
+                    "TODDLER" to "Tier 1: 1.5–3 yo",
+                    "YOUNG_KIDS" to "Tier 2: 4–6 yo",
+                    "OLDER_KIDS" to "Tier 3: 7+ yo",
+                    "ALL" to "All Ages"
+                ).forEach { (code, label) ->
                     FilterChip(
                         selected = ageRating == code,
                         onClick = { ageRating = code },
-                        label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
-                        modifier = Modifier.weight(1f)
+                        label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
                     )
                 }
             }
@@ -2978,7 +2983,7 @@ private fun EditChildControlsView(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf(null to "Not set", "BOY" to "Boy", "GIRL" to "Girl", "OTHER" to "Other").forEach { (code, label) ->
+                listOf(null to "Not set", "BOY" to "Boy", "GIRL" to "Girl").forEach { (code, label) ->
                     FilterChip(
                         selected = gender == code,
                         onClick = { gender = code },

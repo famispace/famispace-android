@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import kotlin.math.PI
 import kotlin.math.cos
@@ -79,6 +81,65 @@ fun StarryNightBackground(modifier: Modifier = Modifier) {
             ),
             radius = size.maxDimension * 0.45f,
             center = Offset(size.width * 0.85f, size.height * 0.18f)
+        )
+
+        // Soft glowing crescent moon peeking from the top-left sky (dark-mode counterpart to the sun)
+        val moonCenter = Offset(x = size.minDimension * 0.08f, y = size.minDimension * 0.09f)
+        val moonRadius = size.minDimension * 0.17f
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0x45FFF3C4),
+                    Color(0x1ACFE8FF),
+                    Color.Transparent
+                ),
+                center = moonCenter,
+                radius = moonRadius * 2.8f
+            ),
+            radius = moonRadius * 2.8f,
+            center = moonCenter
+        )
+
+        val outerMoon = Path().apply {
+            addOval(
+                androidx.compose.ui.geometry.Rect(
+                    left = moonCenter.x - moonRadius,
+                    top = moonCenter.y - moonRadius,
+                    right = moonCenter.x + moonRadius,
+                    bottom = moonCenter.y + moonRadius
+                )
+            )
+        }
+        val cutoutCenter = Offset(
+            x = moonCenter.x + moonRadius * 0.42f,
+            y = moonCenter.y - moonRadius * 0.30f
+        )
+        val cutoutRadius = moonRadius * 0.86f
+        val innerCutout = Path().apply {
+            addOval(
+                androidx.compose.ui.geometry.Rect(
+                    left = cutoutCenter.x - cutoutRadius,
+                    top = cutoutCenter.y - cutoutRadius,
+                    right = cutoutCenter.x + cutoutRadius,
+                    bottom = cutoutCenter.y + cutoutRadius
+                )
+            )
+        }
+        val crescent = Path().apply {
+            op(outerMoon, innerCutout, PathOperation.Difference)
+        }
+        drawPath(
+            path = crescent,
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0xFFFFFBEB),
+                    Color(0xFFFDE68A),
+                    Color(0xFFF5D06A)
+                ),
+                center = Offset(moonCenter.x - moonRadius * 0.2f, moonCenter.y + moonRadius * 0.2f),
+                radius = moonRadius * 1.4f
+            )
         )
 
         stars.forEach { star ->

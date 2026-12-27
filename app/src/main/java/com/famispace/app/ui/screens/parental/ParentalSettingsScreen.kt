@@ -24,7 +24,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.famispace.app.data.repository.FamiSpaceRepository
+import com.famispace.app.ui.components.CULTURE_OPTIONS_WITH_FLAGS
 import com.famispace.app.ui.components.FamilyLinkTipsCard
+import com.famispace.app.ui.components.LANGUAGE_OPTIONS_WITH_FLAGS
 import com.famispace.app.ui.theme.GreenSuccess
 import com.famispace.app.ui.theme.PinkPrimary
 import kotlinx.coroutines.launch
@@ -233,36 +235,38 @@ fun ParentalSettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("all" to "All", "en" to "English", "id" to "Indonesia", "bilingual" to "Bilingual").forEach { (code, label) ->
+                    LANGUAGE_OPTIONS_WITH_FLAGS.forEach { (code, label) ->
                         FilterChip(
                             selected = contentLanguage == code,
                             onClick = {
                                 contentLanguage = code
                                 prefs.contentLanguage = code
                             },
-                            label = { Text(label, fontSize = 12.sp) },
-                            modifier = Modifier.weight(1f)
+                            label = { Text(label, fontSize = 12.sp, maxLines = 1) }
                         )
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("GLOBAL" to "Global Mix", "ID" to "Indonesia-First").forEach { (code, label) ->
+                    CULTURE_OPTIONS_WITH_FLAGS.forEach { (code, label) ->
                         FilterChip(
                             selected = cultureMode == code,
                             onClick = {
                                 cultureMode = code
                                 prefs.cultureMode = code
                             },
-                            label = { Text(label, fontSize = 12.sp) },
-                            modifier = Modifier.weight(1f)
+                            label = { Text(label, fontSize = 12.sp, maxLines = 1) }
                         )
                     }
                 }

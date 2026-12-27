@@ -39,7 +39,7 @@ private fun ageGroupInfoFor(ageRating: String): AgeGroupInfo {
     return when (ageRating.uppercase()) {
         "TODDLER" -> AgeGroupInfo(
             code = "TODDLER",
-            badge = "Ages 1.5–3",
+            badge = "Tier 1 · 1.5–3 yo",
             title = "Calm, Linear TV — Zero Rabbit Holes",
             subtitle = "Built for little eyes and peaceful family routines.",
             accent = Color(0xFFD97706),
@@ -53,7 +53,7 @@ private fun ageGroupInfoFor(ageRating: String): AgeGroupInfo {
         )
         "YOUNG_KIDS" -> AgeGroupInfo(
             code = "YOUNG_KIDS",
-            badge = "Ages 4–6",
+            badge = "Tier 2 · 4–6 yo",
             title = "Guided Discovery & Cozy Stories",
             subtitle = "Playful visual browsing with you safely in charge.",
             accent = Color(0xFF0D9488),
@@ -67,7 +67,7 @@ private fun ageGroupInfoFor(ageRating: String): AgeGroupInfo {
         )
         "OLDER_KIDS" -> AgeGroupInfo(
             code = "OLDER_KIDS",
-            badge = "Ages 7+",
+            badge = "Tier 3 · 7+ yo",
             title = "Independent Exploring, Parent-Guided",
             subtitle = "More room for curiosity, with clear family guardrails.",
             accent = Color(0xFF4361EE),
