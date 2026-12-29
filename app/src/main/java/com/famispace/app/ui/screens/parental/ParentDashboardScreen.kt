@@ -42,6 +42,8 @@ import com.famispace.app.ui.components.AgeGroupFeatureCard
 import com.famispace.app.ui.components.CULTURE_OPTIONS_WITH_FLAGS
 import com.famispace.app.ui.components.LANGUAGE_OPTIONS_WITH_FLAGS
 import com.famispace.app.ui.components.PlaylistThumbnailCarousel
+import com.famispace.app.ui.components.isMultiOptionSelected
+import com.famispace.app.ui.components.toggleMultiSelection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -1595,19 +1597,32 @@ private fun ControlsTab(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Row(
+                Text("Age Rating Tier", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Default experience for kids unless overridden on an individual profile.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("ALL" to "All", "TODDLER" to "1.5–3", "YOUNG_KIDS" to "4–6", "OLDER_KIDS" to "7+").forEach { (code, label) ->
+                    listOf(
+                        "TODDLER" to "Tier 1: 1.5–3 yo",
+                        "YOUNG_KIDS" to "Tier 2: 4–6 yo",
+                        "OLDER_KIDS" to "Tier 3: 7+ yo",
+                        "ALL" to "All Ages"
+                    ).forEach { (code, label) ->
                         FilterChip(
                             selected = ageRating == code,
                             onClick = { ageRating = code },
-                            label = { Text(label, fontSize = 11.sp) },
-                            modifier = Modifier.weight(1f)
+                            label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
                         )
                     }
                 }
+                AgeGroupFeatureCard(ageRating = ageRating)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1624,7 +1639,7 @@ private fun ControlsTab(
                     Text("Require Parent Approval", style = MaterialTheme.typography.bodyMedium)
                     Switch(checked = ytRequireApproval, onCheckedChange = { ytRequireApproval = it })
                 }
-                Text("Family Language", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text("Family Language (multi-select)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 @OptIn(ExperimentalLayoutApi::class)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -1633,13 +1648,13 @@ private fun ControlsTab(
                 ) {
                     LANGUAGE_OPTIONS_WITH_FLAGS.forEach { (code, label) ->
                         FilterChip(
-                            selected = contentLanguage == code,
-                            onClick = { contentLanguage = code },
+                            selected = isMultiOptionSelected(contentLanguage, code, "all", ignoreCase = true),
+                            onClick = { contentLanguage = toggleMultiSelection(contentLanguage, code, "all", ignoreCase = true) },
                             label = { Text(label, fontSize = 11.sp, maxLines = 1) }
                         )
                     }
                 }
-                Text("Culture Focus", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text("Culture Focus (multi-select)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 @OptIn(ExperimentalLayoutApi::class)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -1648,8 +1663,8 @@ private fun ControlsTab(
                 ) {
                     CULTURE_OPTIONS_WITH_FLAGS.forEach { (code, label) ->
                         FilterChip(
-                            selected = cultureMode == code,
-                            onClick = { cultureMode = code },
+                            selected = isMultiOptionSelected(cultureMode, code, "GLOBAL", ignoreCase = false),
+                            onClick = { cultureMode = toggleMultiSelection(cultureMode, code, "GLOBAL", ignoreCase = false) },
                             label = { Text(label, fontSize = 11.sp, maxLines = 1) }
                         )
                     }
@@ -2392,8 +2407,8 @@ private fun AddChildAccountView(
                 ) {
                     languageOptions.forEach { (code, label) ->
                         FilterChip(
-                            selected = contentLanguage == code,
-                            onClick = { contentLanguage = code },
+                            selected = isMultiOptionSelected(contentLanguage, code, "all", ignoreCase = true),
+                            onClick = { contentLanguage = toggleMultiSelection(contentLanguage, code, "all", ignoreCase = true) },
                             label = {
                                 Text(
                                     label,
@@ -3030,28 +3045,6 @@ private fun EditChildControlsView(
                     }
                 }
 
-                Text("Language & Culture Mode", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("all" to "All", "en" to "EN", "id" to "ID", "bilingual" to "EN+ID").forEach { (code, label) ->
-                        FilterChip(
-                            selected = contentLanguage == code,
-                            onClick = { contentLanguage = code },
-                            label = { Text(label, fontSize = 11.sp) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("GLOBAL" to "Global", "ID" to "Indonesia").forEach { (code, label) ->
-                        FilterChip(
-                            selected = cultureMode == code,
-                            onClick = { cultureMode = code },
-                            label = { Text(label, fontSize = 11.sp) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
                 OutlinedButton(
                     onClick = {
                         isSaving = true
@@ -3139,6 +3132,38 @@ private fun EditChildControlsView(
                         onClick = { episodeLimit = cnt },
                         label = { Text(label, fontSize = 11.sp) },
                         modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Text("Family Language (multi-select)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                LANGUAGE_OPTIONS_WITH_FLAGS.forEach { (code, label) ->
+                    FilterChip(
+                        selected = isMultiOptionSelected(contentLanguage, code, "all", ignoreCase = true),
+                        onClick = { contentLanguage = toggleMultiSelection(contentLanguage, code, "all", ignoreCase = true) },
+                        label = { Text(label, fontSize = 11.sp, maxLines = 1) }
+                    )
+                }
+            }
+
+            Text("Culture Focus (multi-select)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                CULTURE_OPTIONS_WITH_FLAGS.forEach { (code, label) ->
+                    FilterChip(
+                        selected = isMultiOptionSelected(cultureMode, code, "GLOBAL", ignoreCase = false),
+                        onClick = { cultureMode = toggleMultiSelection(cultureMode, code, "GLOBAL", ignoreCase = false) },
+                        label = { Text(label, fontSize = 11.sp, maxLines = 1) }
                     )
                 }
             }

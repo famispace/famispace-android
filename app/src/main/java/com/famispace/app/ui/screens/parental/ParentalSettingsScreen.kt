@@ -27,6 +27,8 @@ import com.famispace.app.data.repository.FamiSpaceRepository
 import com.famispace.app.ui.components.CULTURE_OPTIONS_WITH_FLAGS
 import com.famispace.app.ui.components.FamilyLinkTipsCard
 import com.famispace.app.ui.components.LANGUAGE_OPTIONS_WITH_FLAGS
+import com.famispace.app.ui.components.isMultiOptionSelected
+import com.famispace.app.ui.components.toggleMultiSelection
 import com.famispace.app.ui.theme.GreenSuccess
 import com.famispace.app.ui.theme.PinkPrimary
 import kotlinx.coroutines.launch
@@ -243,10 +245,11 @@ fun ParentalSettingsScreen(
                 ) {
                     LANGUAGE_OPTIONS_WITH_FLAGS.forEach { (code, label) ->
                         FilterChip(
-                            selected = contentLanguage == code,
+                            selected = isMultiOptionSelected(contentLanguage, code, "all", ignoreCase = true),
                             onClick = {
-                                contentLanguage = code
-                                prefs.contentLanguage = code
+                                val next = toggleMultiSelection(contentLanguage, code, "all", ignoreCase = true)
+                                contentLanguage = next
+                                prefs.contentLanguage = next
                             },
                             label = { Text(label, fontSize = 12.sp, maxLines = 1) }
                         )
@@ -261,10 +264,11 @@ fun ParentalSettingsScreen(
                 ) {
                     CULTURE_OPTIONS_WITH_FLAGS.forEach { (code, label) ->
                         FilterChip(
-                            selected = cultureMode == code,
+                            selected = isMultiOptionSelected(cultureMode, code, "GLOBAL", ignoreCase = false),
                             onClick = {
-                                cultureMode = code
-                                prefs.cultureMode = code
+                                val next = toggleMultiSelection(cultureMode, code, "GLOBAL", ignoreCase = false)
+                                cultureMode = next
+                                prefs.cultureMode = next
                             },
                             label = { Text(label, fontSize = 12.sp, maxLines = 1) }
                         )

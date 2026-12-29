@@ -55,6 +55,10 @@ private val FAMILY_LINK_TIPS = listOf(
         detail = "Disable or hide the YouTube app and restrict Chrome in Family Link so FamiSpace is the only video app your child opens."
     ),
     FamilyLinkTip(
+        title = "Pin FamiSpace (App Pinning)",
+        detail = "Turn on Settings → Security → App pinning, then pin FamiSpace before handing over the device. Leaving the app requires your device PIN or biometric."
+    ),
+    FamilyLinkTip(
         title = "Avoid double screen-time timers",
         detail = "Use either Family Link's daily limit/bedtime or FamiSpace's timer & quiet hours. Set the other to no limit so kids don't hit back-to-back lockouts."
     ),

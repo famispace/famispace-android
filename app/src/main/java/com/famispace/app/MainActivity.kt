@@ -56,7 +56,10 @@ class MainActivity : ComponentActivity() {
                         visible = showSplash,
                         exit = fadeOut()
                     ) {
-                        SplashScreen(onFinished = { showSplash = false })
+                        SplashScreen(
+                            darkTheme = darkTheme,
+                            onFinished = { showSplash = false }
+                        )
                     }
                 }
             }

@@ -2,6 +2,7 @@ package com.famispace.app.ui.screens.splash
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,13 +30,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.famispace.app.BuildConfig
 import com.famispace.app.R
-import com.famispace.app.ui.components.famiSpaceBackground
+import com.famispace.app.ui.components.StarryNightBackground
+import com.famispace.app.ui.components.SunnySkyBackground
 import com.famispace.app.ui.theme.PinkPrimary
 import kotlinx.coroutines.delay
 
 @Composable
 fun SplashScreen(
     onFinished: () -> Unit,
+    darkTheme: Boolean = isSystemInDarkTheme(),
     displayDurationMs: Long = 1100L
 ) {
     LaunchedEffect(Unit) {
@@ -52,9 +55,18 @@ fun SplashScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .famiSpaceBackground()
-            .padding(horizontal = 24.dp, vertical = 32.dp)
+            .background(MaterialTheme.colorScheme.background)
     ) {
+        if (darkTheme) {
+            StarryNightBackground(modifier = Modifier.fillMaxSize())
+        } else {
+            SunnySkyBackground(modifier = Modifier.fillMaxSize())
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp, vertical = 32.dp)
+        ) {
         Column(
             modifier = Modifier.align(Alignment.Center),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -98,6 +110,7 @@ fun SplashScreen(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
             )
+        }
         }
     }
 }
